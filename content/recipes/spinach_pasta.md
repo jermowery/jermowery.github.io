@@ -6,7 +6,12 @@
     tags:
       - lunch
       - dinner
+  images: ["/recipes/images/spinach_pasta.jpeg"]    
 ---
+
+# Images
+
+![Spinach Pasta](../images/spinach_pasta.jpeg)
 
 ## Notes
 
