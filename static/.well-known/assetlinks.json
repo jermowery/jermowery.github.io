@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.mowery.cliploop",
+      "sha256_cert_fingerprints": [
+        "F8:3A:59:C8:CC:D6:F8:49:AE:1C:FF:C1:C1:E9:25:47:88:6E:97:6B:2E:E1:E6:D0:BC:85:9E:A8:6B:F9:6E:87",
+        "06:64:99:E0:17:93:BF:97:3C:CA:09:14:5F:4E:67:36:DD:97:E7:78:E9:F1:03:40:E7:C8:0D:82:4F:E5:2C:A0",
+        "83:17:E6:BA:8F:B7:82:FF:45:0F:45:C9:13:AF:D1:38:B4:53:15:85:55:5B:53:DB:9F:CA:5C:57:B0:DC:41:92"
+      ]
+    }
+  }
+]
