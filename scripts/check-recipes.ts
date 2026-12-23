@@ -13,6 +13,21 @@ export function validateRepositoryContent(
     return [`Missing content/recipes directory at ${recipesRoot}`];
   }
 
+  // 0. Ensure no legacy Hugo directories, config files, or submodule metadata remain
+  for (const legacyPath of [
+    "themes",
+    ".gitmodules",
+    "archetypes",
+    "layouts",
+    "config.toml",
+    "hugo.toml",
+    ".hugo_build.lock",
+  ]) {
+    if (existsSync(join(projectRoot, legacyPath))) {
+      errors.push(`Legacy Hugo artifact "${legacyPath}" must not exist in repository root.`);
+    }
+  }
+
   // 1. Check for stray flat .md files in content/recipes/
   for (const entry of readdirSync(recipesRoot)) {
     const full = join(recipesRoot, entry);

@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "ignore": ["dist/**", "node_modules/**", ".cache/**", "themes/**", "content/recipes/**/*.json"]
+    "ignore": ["dist/**", "node_modules/**", ".cache/**"]
   },
   "formatter": {
     "enabled": true,

@@ -1,8 +1,5 @@
 node_modules/
 dist/
-public/
-resources/
 .cache/
-.hugo_build.lock
 *.log
 .DS_Store

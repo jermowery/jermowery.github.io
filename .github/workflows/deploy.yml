@@ -28,7 +28,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Bun 1.4.3
         uses: oven-sh/setup-bun@v2
@@ -70,7 +70,7 @@ jobs:
       slug: ${{ steps.ingest.outputs.slug }}
     steps:
       - name: Checkout main branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: main
           fetch-depth: 0
@@ -200,11 +200,11 @@ jobs:
 
       - name: Configure GitHub Pages
         if: steps.flow.outputs.should_deploy == 'true'
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload ./dist Pages artifact
         if: steps.flow.outputs.should_deploy == 'true'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ./dist
 
@@ -223,7 +223,7 @@ jobs:
     steps:
       - name: Deploy artifact to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
       - name: Comment live recipe link and close issue
         if: needs.sync-and-build.outputs.comment_issue == 'true'
