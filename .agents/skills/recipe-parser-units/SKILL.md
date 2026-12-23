@@ -34,7 +34,7 @@ Recipes in `content/recipes/` are written casually by family contributors:
    - Oven Temperatures: `°F` ↔ `°C` inside instruction prose (`375°F`, `400 F`, `150°C`), snapped to `5°` oven increments.
 2. **Cross-dimension Volume ↔ Weight (`cups ↔ grams`)**:
    - Convert **only** when the normalized ingredient matches an unambiguous staple in the density dictionary (`flour`, `sugar`, `brown sugar`, `powdered sugar`, `butter`, `oats`, `cocoa powder`, `14 oz can condensed milk = 397 g`, German `Päckchen` vanilla sugar `= 8 g`).
-   - Mark density-converted values clearly (`~240 g`) with a `title` / tooltip showing the original measure (`2 cups`).
+   - Mark density-converted values clearly with a leading tilde (`~240 g`) and `.is-approx` styling (never use hover-only HTML `title` attributes, which fail touch/keyboard accessibility rules).
    - Leave ambiguous/chunky volume measures (`1½ cup mashed overripe bananas`, `½ butternut squash`) and `< 1 tbsp` spice measures (`¼ tsp nutmeg`, `½ tsp baking soda`) in their original units.
 3. **Parenthetical Dual-Unit Deduplication**:
    - When an author already wrote manual conversions (`60 g (2 oz, 1/4 cup) flour` or `150g sugar (3/4 cup)`), show the full string in `Original` mode and suppress the redundant parenthetical conversion when `Metric` or `US` mode is active.

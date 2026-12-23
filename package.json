@@ -16,6 +16,7 @@
     "fix": "biome check --write .",
     "test": "bun test",
     "test:a11y": "bun test tests/a11y.test.ts",
+    "clean": "rm -rf dist .cache",
     "check": "biome check . && bun run typecheck && bun test && bun run check:recipes"
   },
   "devDependencies": {

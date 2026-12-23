@@ -2,6 +2,12 @@
 
 This repository builds the family and friends cookbook at [mowery.dev](https://mowery.dev), available in English, German, and Brazilian Portuguese.
 
+## Cookbook features
+
+- **Scaling & unit conversions:** scale ingredients (`½×`, `1×`, `2×`, `3×`, or custom servings), switch between **As Written**, **US**, and **Metric** units plus **°F / °C** oven temperatures, and share links that preserve your active scale and unit choices.
+- **Built for cooking:** tap ingredients and steps to check them off, start inline countdown timers directly from step durations, copy the scaled ingredient list in one click, and keep your screen awake while cooking.
+- **Fast & offline-ready:** installable Progressive Web App with instant search autocomplete, responsive `600w` thumbnails with blur-up placeholders, smooth page transitions, and full offline fallback across all three languages.
+
 ## How to add or edit a recipe
 
 You do not need to install anything on your computer to share a recipe. Pick whichever method below feels easier.
@@ -23,7 +29,7 @@ Every recipe lives in its own folder inside [`content/recipes/`](https://github.
 - `de.md` — German (`Deutsch`)
 - `pt-BR.md` — Brazilian Portuguese (`Português`)
 
-**To fix or update an existing recipe:** click **Edit on GitHub** at the bottom of any recipe page on [mowery.dev](https://mowery.dev), edit the text, and commit your change.
+**To fix or update an existing recipe:** click **Edit on GitHub** near the top of any recipe page on [mowery.dev](https://mowery.dev), edit the text, and commit your change.
 
 **To add a new recipe by hand:** create a new file at `content/recipes/<recipe_name>/en.md` (use lowercase letters and underscores for `<recipe_name>`, like `grandmas_apple_pie`) and paste the template below:
 
@@ -69,13 +75,14 @@ tags:
 Requires [Bun](https://bun.sh/) `1.4.3`, plus `cwebp` (`webp`) and `ffmpeg` on your `PATH` for image conversion and OpenGraph social cards.
 
 ```bash
-# Install dependencies
+# Install dependencies (and headless Chromium once for browser accessibility tests)
 bun install
+bunx playwright install chromium
 
-# Build and start local preview server
+# Build and start local preview server at http://localhost:4321/
 bun run dev
 
-# Run Biome lint/format check, TypeScript checks, unit tests, and recipe validation
+# Run Biome lint/format check, TypeScript checks, unit + axe-core tests, and recipe/HTML validation
 bun run check
 
 # Build static production site into dist/
@@ -83,6 +90,9 @@ bun run build
 
 # Normalize recipe folders/frontmatter and update missing translations
 bun run sync
+
+# Remove local build and thumbnail caches (dist/ and .cache/)
+bun run clean
 ```
 
 ### Automatic translations (`GEMINI_API_KEY`)

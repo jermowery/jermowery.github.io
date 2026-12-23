@@ -24,16 +24,21 @@ Context, architectural invariants, and daily commands for coding agents working 
   - `units.ts` — Exact rational arithmetic, mixed-fraction formatting (`1 ¾`, never `15/8`), `Original | US | Metric` + `°F | °C` unit conversion, and conservative baking-staple density table.
   - `recipe-parser.ts` — Heading-agnostic ingredient bullet detection, quantity/range/Unicode-fraction parsing, parenthetical dual-unit deduplication, inline instruction temperature tagging, and Schema.org `recipeIngredient` / `HowToStep` extraction.
   - `i18n.ts` — UI string translations and locale route helpers for `en` (`/`), `de` (`/de/`), and `pt-BR` (`/pt-br/`).
-- `src/build/` — Static site compiler internals (HTML templates, responsive WebP optimization via `cwebp`, `1200×630` OG social card generation via `ffmpeg` + `@resvg/resvg-wasm`, `sitemap.xml`, `feed.xml`, `robots.txt`).
-- `src/client/app.ts` — Browser progressive enhancement bundled to `dist/js/app.js` via `Bun.build` (scaling controls, unit/temp toggles, tap-to-check ingredients/steps, Screen Wake Lock, instant accent-insensitive search, Service Worker registration).
-- `src/sw/sw.ts` — Strict WebWorker-typed Service Worker compiled to `dist/sw.js` (`2.5s` `NetworkFirst` for HTML/JSON + pre-cached `/recipes-offline.json` and `/offline-shell.html`).
-- `static/` — Static root assets copied verbatim to `dist/` (`CNAME`, `.well-known/assetlinks.json`, icons, `manifest.webmanifest`, `css/style.css`).
+- `src/build/` — Static site compiler internals:
+  - `content-loader.ts` — Forgiving frontmatter parser, locale fallback resolver, and search-corpus builder.
+  - `markdown.ts` — Custom `Bun.markdown.render` pipeline with heading-hierarchy clamping, ingredient/temperature DOM tagging, and aspect-ratio LQIP image frames.
+  - `image-dimensions.ts` — Header-level WebP/PNG dimension reader plus cached `600w` `-thumb.webp` `srcset` and `24px` blur-up WebP data-URI generator.
+  - `social-cards.ts` — `< 150 KB` `1200×630` OpenGraph card generator (`ffmpeg` JPEG crops for photo recipes, `@resvg/resvg-wasm` branded PNG cards for photo-less recipes).
+  - `templates.ts` — Accessible HTML shell, catalog/tag/detail pages, custom fuzzy-recovery `404.html`, `offline-shell.html`, Schema.org `Recipe` JSON-LD (including `totalTime`), `sitemap.xml`, `feed.xml`, and `robots.txt`.
+- `src/client/app.ts` — Browser progressive enhancement bundled to content-hashed `dist/js/app.<hash>.js` (plus `dist/js/app.js`) via `Bun.build` (WAI-ARIA 1.2 search autocomplete combobox, scaling/unit/temp controls synced to `?scale=&units=&temp=` URLs, Copy Ingredients, tap-to-check ingredients/steps, persistent cross-page Web Audio kitchen timers, Screen Wake Lock, 3-option `System | Light | Dark` theme selector, View Transitions, and fuzzy 404 recipe suggestions).
+- `src/sw/sw.ts` — Strict WebWorker-typed Service Worker compiled to `dist/sw.js` (Navigation Preload, `2.5s` `NetworkFirst` for HTML/JSON, compact `install` precache of core shell + `/offline-shell.html` + `/404.html` + hashed CSS/JS, and non-blocking background `activate` warm-up of `/recipes-offline.{en,de,pt-br}.json` and `/recipes-offline.json`).
+- `static/` — Static root assets copied verbatim to `dist/` (`CNAME`, `.well-known/assetlinks.json`, compressed PWA icons, `manifest.webmanifest`, `css/style.css` + content-hashed `css/style.<hash>.css`).
 - `scripts/` — CLI entry points:
   - `build.ts` — Full static build into `dist/`.
-  - `dev.ts` — Local `Bun.serve` preview server on `dist/`.
-  - `check-recipes.ts` — Validates all recipe folders, frontmatter, relative image paths, and built HTML/JSON-LD invariants.
+  - `dev.ts` — Local `Bun.serve` preview server on `dist/` (port `4321`, serving `dist/404.html` on unknown routes).
+  - `check-recipes.ts` — Validates absence of legacy Hugo artifacts, all recipe folders/frontmatter/images, required root domain files, and baseline HTML accessibility invariants across every generated `.html` file in `dist/`.
   - `sync-content.ts` — Self-healing frontmatter/folder normalizer, GitHub Issue Form recipe importer, and hash-protected non-blocking Gemini REST translator (`gemini-helium` default).
-- `tests/` — `bun test` suites covering `units.ts`, `recipe-parser.ts` across all real recipes, `sync-content.ts`, and `build.ts` output.
+- `tests/` — `bun test` suites (`parser.test.ts`, `recipes.test.ts`, `sync-content.test.ts`, and `a11y.test.ts` running real headless Chromium & Firefox Playwright + `axe-core` WCAG 2.2 AA scans).
 - `.agents/skills/` — Workspace agent skills for recipe authoring, parser/unit changes, PWA/SEO/social cards, accessibility, and plain writing.
 
 ---
@@ -86,6 +91,6 @@ bun run dev
 - Load relevant workspace skills in `.agents/skills/` before modifying specialized areas:
   - `.agents/skills/recipe-content/SKILL.md` — Adding, migrating, healing, or translating recipes in `content/recipes/`.
   - `.agents/skills/recipe-parser-units/SKILL.md` — Modifying ingredient parsing, fraction math, scaling, or culinary density/unit conversions.
-  - `.agents/skills/pwa-seo-social/SKILL.md` — Modifying `/sw.js`, `/recipes-offline.json`, Schema.org `Recipe` JSON-LD, `hreflang`, or `1200×630` social OG cards.
-  - `.agents/skills/progressive-enhancement/SKILL.md`, `touch-pointer/SKILL.md`, `keyboard/SKILL.md`, `light-dark-mode/SKILL.md`, `color-contrast/SKILL.md`, `print/SKILL.md`, `image-alt-text/SKILL.md` — UI and accessibility standards.
+  - `.agents/skills/pwa-seo-social/SKILL.md` — Modifying `/sw.js`, `/recipes-offline*.json`, `404.html`, Schema.org `Recipe` JSON-LD, `hreflang`, or `1200×630` social OG cards.
+  - `.agents/skills/frontend-a11y/SKILL.md`, `axe-rules/SKILL.md`, `forms/SKILL.md`, `progressive-enhancement/SKILL.md`, `touch-pointer/SKILL.md`, `keyboard/SKILL.md`, `light-dark-mode/SKILL.md`, `color-contrast/SKILL.md`, `print/SKILL.md`, `image-alt-text/SKILL.md` — UI and accessibility standards.
   - `.agents/skills/humanizer/SKILL.md` & `plain-language/SKILL.md` — Writing clear, non-slop documentation and contributor-facing UI copy.

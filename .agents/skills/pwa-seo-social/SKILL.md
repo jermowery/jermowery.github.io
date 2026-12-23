@@ -15,24 +15,26 @@ Every build into `dist/` must contain:
 - `dist/.well-known/assetlinks.json` (Android Digital Asset Links for `dev.mowery.cliploop`)
 - `dist/robots.txt` (`User-agent: *` + `Allow: /` + `Sitemap: https://mowery.dev/sitemap.xml`)
 - `dist/sitemap.xml` and `dist/feed.xml`
-- `dist/manifest.webmanifest` (with separate `"purpose": "any"` and `"purpose": "maskable"` icon objects)
-- `dist/sw.js`, `dist/offline-shell.html`, and `dist/recipes-offline.json`
+- `dist/manifest.webmanifest` (with separate `"purpose": "any"` and `"purpose": "maskable"` icon objects and `"launch_handler"`)
+- `dist/404.html` (themed 404 page with Dice-bigram fuzzy recipe recovery)
+- `dist/sw.js`, `dist/offline-shell.html`, per-locale `dist/recipes-offline.{en,de,pt-br}.json`, and full `dist/recipes-offline.json`
+- Content-hashed `dist/css/style.<hash>.css` and `dist/js/app.<hash>.js` (plus unhashed fallback copies)
 
 ## 2. Online-First Service Worker (`src/sw/sw.ts`)
 
-- Stamp `CACHE_NAME = "mowery-recipes-<buildHash>"` via `Bun.build({ define: ... })` and purge older caches on `activate`.
-- **Pre-cache during `install`**: Keep the `install` list compact (~8–10 URLs: core shell HTML/CSS/JS, icons, `/offline-shell.html`, and `/recipes-offline.json`). Never call `cache.addAll()` on 150+ individual recipe HTML pages or glob strings (`/*.webp`).
+- Stamp `CACHE_NAME = "mowery-recipes-<buildHash>"` via `Bun.build({ define: ... })`, enable **Navigation Preload** (`self.registration.navigationPreload.enable()`), and purge older caches on `activate`.
+- **Pre-cache during `install` vs background warm-up on `activate`**: Keep the blocking `install` list compact (core shell HTML, `/offline-shell.html`, `/404.html`, hashed CSS/JS, manifest, and 192px icons), and warm `/recipes-offline.{en,de,pt-br}.json` + `/recipes-offline.json` non-blockingly on `activate`. Never call `cache.addAll()` on 150+ individual recipe HTML pages or glob strings (`/*.webp`).
 - **Navigation / HTML fetch strategy**:
-  1. Attempt `fetch(request, { signal: AbortSignal.timeout(2500) })`.
-  2. Cache and return the network response **only** when `response.ok` (`status === 200`).
-  3. On timeout or offline failure: return `caches.match(normalizedUrl)` if previously visited; otherwise for `/recipes/<slug>/` (including `/de/recipes/<slug>/` and `/pt-br/recipes/<slug>/`) return cached `/offline-shell.html`, which renders the full recipe from `/recipes-offline.json`.
+  1. Await `event.preloadResponse` when available, otherwise `fetchWithTimeout(request, 2500)`.
+  2. Cache and return the network response **only** when `response.ok` (`status === 200`; never cache `404` responses as valid recipes).
+  3. On timeout or offline failure: return `caches.match(normalizedUrl)` if previously visited; otherwise for `/recipes/<slug>/` (including `/de/recipes/<slug>/` and `/pt-br/recipes/<slug>/`) return cached `/offline-shell.html`, which hydrates the recipe from `/recipes-offline.<locale>.json` / `/recipes-offline.json`.
 
 ## 3. Search Engine & Social Unfurl Requirements
 
 Every recipe page (`dist/**/recipes/<slug>/index.html`) must emit:
 1. `<meta name="robots" content="index, follow">`
 2. `<link rel="canonical" href="https://mowery.dev/...">` plus `<link rel="alternate" hreflang="...">` for `en`, `de`, `pt-BR`, and `x-default`.
-3. Valid `<script type="application/ld+json">` with `@context: "https://schema.org"`, `@type: "Recipe"`, `name`, `description`, `author`, `inLanguage`, absolute `image` URLs, `recipeIngredient` (`string[]`), and `recipeInstructions` (`HowToStep[]`).
+3. Valid `<script type="application/ld+json">` with `@context: "https://schema.org"`, `@type: "Recipe"`, `name`, `description`, `author`, `inLanguage`, absolute `image` URLs, `recipeIngredient` (`string[]`), `recipeInstructions` (`HowToStep[]`), and ISO-8601 `totalTime` when step durations are present.
 4. Guaranteed `< 150 KB` `1200×630` social preview card (`og:image`, `og:image:width="1200"`, `og:image:height="630"`, `twitter:card="summary_large_image"`):
    - Photo recipes: `ffmpeg`-cropped `1200×630` `.jpg` (`< 120 KB`, ensuring WhatsApp/iMessage/Slack/Discord never drop oversized `.webp` originals).
    - Photo-less recipes: `1200×630` `.png` rendered from SVG via `@resvg/resvg-wasm` displaying recipe title, author, tags, and `mowery.dev` branding.

@@ -1,12 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export PATH="$HOME/.bun/bin:$HOME/.nvm/versions/node/v26.11.1/bin:$PATH"
+if [ -d "$HOME/.bun/bin" ]; then
+  export PATH="$HOME/.bun/bin:$PATH"
+fi
+if ! command -v bun >/dev/null 2>&1 && [ -d "$HOME/.nvm/versions/node" ]; then
+  NVM_LATEST_BIN="$(find "$HOME/.nvm/versions/node" -maxdepth 2 -type d -name bin | sort -V | tail -n 1)"
+  if [ -n "$NVM_LATEST_BIN" ]; then
+    export PATH="$NVM_LATEST_BIN:$PATH"
+  fi
+fi
 
-echo "Running Biome auto-fixes, TypeScript checks, and tests..."
+echo "Running Biome auto-fixes, TypeScript checks, build, and tests..."
 bun x biome check --write --no-errors-on-unmatched .
 git update-index --again 2>/dev/null || true
 bun run typecheck
+bun run build
 bun test
 if [ -f scripts/check-recipes.ts ]; then
   bun run check:recipes
