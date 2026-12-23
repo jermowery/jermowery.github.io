@@ -1263,6 +1263,8 @@ html.js-ready .img-placeholder.is-cached img {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-block-start: 0.45rem;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .step-timer-chip {
@@ -1282,6 +1284,8 @@ html.js-ready .img-placeholder.is-cached img {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .step-timer-chip:hover {

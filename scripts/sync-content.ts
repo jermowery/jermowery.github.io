@@ -1177,6 +1177,15 @@ function neutralizeHugoShortcodeTokens(text: string): string {
   return text.replaceAll("{{<", "{ {<").replaceAll("{{%", "{ {%");
 }
 
+function isPastedTimerChipLine(trimmed: string): boolean {
+  if (/^⏱\uFE0F?$/u.test(trimmed)) {
+    return true;
+  }
+  return /^(?:⏱\uFE0F?\s*)?(?:Start\s+\d[\d\sA-Za-z.,]*\s+timer|Timer\s+für\s+\d[\d\sA-Za-z.,]*\s+starten|Iniciar\s+timer\s+de\s+\d[\d\sA-Za-z.,]*)$/iu.test(
+    trimmed,
+  );
+}
+
 function sanitizeIssueSubsectionText(
   rawText: string,
   redundantLabels: readonly string[],
@@ -1219,6 +1228,9 @@ function sanitizeIssueSubsectionText(
 
   for (const line of rawLines) {
     const trimmed = line.trim();
+    if (isPastedTimerChipLine(trimmed)) {
+      continue;
+    }
     if (!sawContent && trimmed.length === 0) {
       continue;
     }
@@ -1250,7 +1262,10 @@ function sanitizeIssueSubsectionText(
     normalizedLines.push(line);
   }
 
-  return normalizedLines.join("\n").trim();
+  return normalizedLines
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 function rewriteInlineIssueImages(
@@ -1346,12 +1361,136 @@ function formatIngredientsMarkdown(rawIngredients: string): string {
   return out.join("\n").trim();
 }
 
+const IMPERATIVE_STEP_STARTERS = new Set([
+  "add",
+  "arrange",
+  "bake",
+  "beat",
+  "blend",
+  "boil",
+  "bring",
+  "broil",
+  "brown",
+  "brush",
+  "chill",
+  "chop",
+  "clean",
+  "coat",
+  "combine",
+  "cook",
+  "cool",
+  "cover",
+  "cream",
+  "cut",
+  "dice",
+  "dissolve",
+  "divide",
+  "drain",
+  "drizzle",
+  "drop",
+  "dust",
+  "enjoy",
+  "fill",
+  "flip",
+  "fold",
+  "fry",
+  "garnish",
+  "grate",
+  "grease",
+  "grill",
+  "heat",
+  "knead",
+  "layer",
+  "leave",
+  "let",
+  "line",
+  "make",
+  "marinate",
+  "mash",
+  "melt",
+  "mince",
+  "mix",
+  "oil",
+  "peel",
+  "place",
+  "pour",
+  "preheat",
+  "prepare",
+  "press",
+  "put",
+  "reduce",
+  "refrigerate",
+  "remove",
+  "rest",
+  "rinse",
+  "roast",
+  "roll",
+  "rub",
+  "saute",
+  "sauté",
+  "season",
+  "serve",
+  "set",
+  "shape",
+  "sift",
+  "simmer",
+  "slice",
+  "soak",
+  "spread",
+  "sprinkle",
+  "squeeze",
+  "steam",
+  "stir",
+  "strain",
+  "take",
+  "taste",
+  "toast",
+  "top",
+  "toss",
+  "transfer",
+  "trim",
+  "turn",
+  "warm",
+  "wash",
+  "whisk",
+  "wrap",
+]);
+
+function isBareSubheadingLine(
+  trimmed: string,
+  prevTrimmed: string | undefined,
+  nextTrimmed: string | undefined,
+): boolean {
+  if (prevTrimmed !== undefined && prevTrimmed.length > 0) {
+    return false;
+  }
+  if (nextTrimmed === undefined || nextTrimmed.length < 20) {
+    return false;
+  }
+  if (nextTrimmed.startsWith("#") || /^[-*+]\s+/.test(nextTrimmed)) {
+    return false;
+  }
+  if (trimmed.length > 32 || !/^\p{Lu}/u.test(trimmed) || /[.!?;,:()0-9]/.test(trimmed)) {
+    return false;
+  }
+  const words = trimmed.split(/\s+/);
+  if (words.length < 1 || words.length > 4) {
+    return false;
+  }
+  const firstWordLower = (words[0] ?? "").toLowerCase();
+  if (IMPERATIVE_STEP_STARTERS.has(firstWordLower)) {
+    return false;
+  }
+  return true;
+}
+
 function formatInstructionsMarkdown(rawInstructions: string): string {
   const lines = rawInstructions.split("\n");
   const out: string[] = [];
   let stepNumber = 1;
 
-  for (const rawLine of lines) {
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i] ?? "";
     const trimmed = rawLine.trim();
     if (trimmed.length === 0) {
       if (out.length > 0 && out[out.length - 1] !== "") {
@@ -1359,9 +1498,16 @@ function formatInstructionsMarkdown(rawInstructions: string): string {
       }
       continue;
     }
-    if (trimmed.startsWith("#") || trimmed.endsWith(":")) {
+    const prevTrimmed = i > 0 ? (lines[i - 1] ?? "").trim() : undefined;
+    const nextTrimmed = i + 1 < lines.length ? (lines[i + 1] ?? "").trim() : undefined;
+    if (
+      trimmed.startsWith("#") ||
+      trimmed.endsWith(":") ||
+      isBareSubheadingLine(trimmed, prevTrimmed, nextTrimmed)
+    ) {
       stepNumber = 1;
-      out.push(trimmed.endsWith(":") && !trimmed.startsWith("#") ? `### ${trimmed}` : trimmed);
+      out.push(!trimmed.startsWith("#") ? `### ${trimmed}` : trimmed);
+      out.push("");
       continue;
     }
     if (trimmed.startsWith(">") || trimmed.startsWith("![") || /^[-*+]\s+/.test(trimmed)) {

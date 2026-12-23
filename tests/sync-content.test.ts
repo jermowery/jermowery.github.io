@@ -23,6 +23,7 @@ import {
   parseAndHealRecipeMarkdown,
   translateRecipes,
 } from "../scripts/sync-content.ts";
+import { loadAllRecipes } from "../src/build/content-loader.ts";
 
 const repoRoot = resolve(import.meta.dir, "..");
 const axeSource = readFileSync(join(repoRoot, "node_modules", "axe-core", "axe.min.js"), "utf8");
@@ -271,6 +272,69 @@ describe("ingestRecipeIssue", () => {
     expect(ghOut).toContain("locale=de\n");
     expect(ghOut).toContain("live_url=https://mowery.dev/de/recipes/omas_kasespatzle/\n");
   });
+
+  test("strips copy-pasted timer chip UI lines and promotes bare section headings in instructions", async () => {
+    const recipesRoot = createTempDir("mowery-issue-timer-strip-");
+    const pastedFromRenderedSiteIssue = [
+      "### Recipe Title",
+      "",
+      "Dinner Steak for 4 in half an hour",
+      "",
+      "### Your Name",
+      "",
+      "Regina Souza (Julia Child)",
+      "",
+      "### Language",
+      "",
+      "English (en)",
+      "",
+      "### Servings",
+      "",
+      "4",
+      "",
+      "### Tags",
+      "",
+      "- [x] dinner",
+      "",
+      "### Short Description",
+      "",
+      "Julia Child's cook book",
+      "",
+      "### Ingredients",
+      "",
+      "- 3 Tb minced onions (or scallions, or shallots)",
+      "- 1 1/2 Tb soy sauce",
+      "",
+      "### Instructions",
+      "",
+      "Mix the marinade ingredients in a bowl. Leave for at least 20 minutes.",
+      "",
+      "⏱",
+      "Start 10m timer",
+      "",
+      "Broiling",
+      "This will take only 15-20 minutes in all. Turn after 5-10 minutes and serve immediately.",
+      "",
+      "⏱",
+      "Start 10m timer",
+      "",
+      "### Notes & Photos",
+      "",
+      "_No response_",
+    ].join("\n");
+
+    const result = await ingestRecipeIssue({
+      recipesRoot,
+      issueBody: pastedFromRenderedSiteIssue,
+      date: "2026-12-22",
+    });
+
+    const savedMd = readFileSync(result.filePath, "utf8");
+    expect(savedMd).not.toContain("⏱");
+    expect(savedMd).not.toContain("Start 10m timer");
+    expect(savedMd).toContain("### Broiling");
+    expect(savedMd).toContain("1. This will take only 15-20 minutes in all.");
+  });
 });
 
 describe("translateRecipes & ai_body_hash human-override invariant", () => {
@@ -450,7 +514,7 @@ describe("translateRecipes & ai_body_hash human-override invariant", () => {
 });
 
 describe("end-to-end GitHub Issue pipeline against full build, static checks, and axe-core", () => {
-  test("ingests torture-test English & German GitHub Issues on top of the 49-recipe repo, builds all 51 recipes, passes check:recipes, and passes real-browser axe-core", async () => {
+  test("ingests torture-test English & German GitHub Issues on top of the existing repo, builds baseline + 2 recipes, passes check:recipes, and passes real-browser axe-core", async () => {
     const tempProject = createTempDir("mowery-e2e-issue-project-");
 
     // Stage a full working copy of content/recipes, static/, src/, and symlinked node_modules + .cache
@@ -467,6 +531,7 @@ describe("end-to-end GitHub Issue pipeline against full build, static checks, an
     }
 
     const tempRecipesRoot = join(tempProject, "content", "recipes");
+    const baselineRecipeCount = loadAllRecipes(tempRecipesRoot).length;
 
     // Mock attachment fetcher: first attachment succeeds with PNG bytes; second attachment returns 404
     const mockIssueFetch: FetchLike = async (input) => {
@@ -632,9 +697,9 @@ describe("end-to-end GitHub Issue pipeline against full build, static checks, an
     });
     await healRecipesDirectory(tempRecipesRoot);
 
-    // Build all 51 recipes (49 existing + 2 issue-ingested) and run check-recipes static HTML audit!
+    // Build all recipes (existing baseline + 2 issue-ingested) and run check-recipes static HTML audit!
     const stats = await buildSite(tempProject);
-    expect(stats.recipeCount).toBe(51);
+    expect(stats.recipeCount).toBe(baselineRecipeCount + 2);
 
     const validationErrors = validateRepositoryContent(tempProject);
     expect(validationErrors).toEqual([]);

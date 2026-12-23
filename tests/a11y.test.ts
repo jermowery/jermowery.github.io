@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, normalize, resolve } from "node:path";
 import { type Browser, chromium, firefox } from "playwright";
 import { buildSite } from "../scripts/build.ts";
+import { loadAllRecipes } from "../src/build/content-loader.ts";
 
 const projectRoot = resolve(import.meta.dir, "..");
 const distDir = join(projectRoot, "dist");
@@ -374,8 +375,10 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     });
     const noJsPage = await noJsContext.newPage();
 
+    const expectedRecipeCount = loadAllRecipes(join(projectRoot, "content", "recipes")).length;
+
     await noJsPage.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
-    expect(await noJsPage.locator("article.recipe-card").count()).toBeGreaterThanOrEqual(49);
+    expect(await noJsPage.locator("article.recipe-card").count()).toBe(expectedRecipeCount);
     expect(await noJsPage.locator('form[role="search"] button[type="submit"]').isVisible()).toBe(
       true,
     );
@@ -398,7 +401,7 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     const offlinePage = await offlineContext.newPage();
 
     await offlinePage.goto(`${baseUrl}/offline-shell.html`, { waitUntil: "networkidle" });
-    expect(await offlinePage.locator("article.recipe-card").count()).toBeGreaterThanOrEqual(49);
+    expect(await offlinePage.locator("article.recipe-card").count()).toBe(expectedRecipeCount);
     expect(
       formatViolations("/offline-shell.html", "hydrated-catalog", await runAxeOnPage(offlinePage)),
     ).toBe("");

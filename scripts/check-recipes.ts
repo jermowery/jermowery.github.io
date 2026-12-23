@@ -39,9 +39,16 @@ export function validateRepositoryContent(
   }
 
   // 2. Check every recipe folder for valid frontmatter, zero Hugo shortcodes, and valid local image paths
+  const folderCount = readdirSync(recipesRoot, { withFileTypes: true }).filter((entry) =>
+    entry.isDirectory(),
+  ).length;
   const groups = loadAllRecipes(recipesRoot);
-  if (groups.length < 49) {
-    errors.push(`Expected at least 49 recipe folders, found ${groups.length}.`);
+  if (groups.length === 0) {
+    errors.push("Expected at least 1 recipe folder in content/recipes, found 0.");
+  } else if (groups.length !== folderCount) {
+    errors.push(
+      `Loaded ${groups.length} recipe groups, but content/recipes contains ${folderCount} subdirectories.`,
+    );
   }
 
   for (const group of groups) {

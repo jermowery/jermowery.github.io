@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { buildSite } from "../scripts/build.ts";
 import { validateRepositoryContent } from "../scripts/check-recipes.ts";
@@ -8,12 +8,18 @@ import { loadAllRecipes } from "../src/build/content-loader.ts";
 const projectRoot = resolve(import.meta.dir, "..");
 
 describe("migrated recipe catalog & full static build", () => {
-  test("passes all repository content and frontmatter checks across 49 recipes", () => {
+  test("passes all repository content and frontmatter checks across all recipe folders", () => {
     const errors = validateRepositoryContent(projectRoot);
     expect(errors).toEqual([]);
 
-    const groups = loadAllRecipes(join(projectRoot, "content", "recipes"));
-    expect(groups.length).toBeGreaterThanOrEqual(49);
+    const recipesDir = join(projectRoot, "content", "recipes");
+    const folderCount = readdirSync(recipesDir, { withFileTypes: true }).filter((d) =>
+      d.isDirectory(),
+    ).length;
+    expect(folderCount).toBeGreaterThan(0);
+
+    const groups = loadAllRecipes(recipesDir);
+    expect(groups.length).toBe(folderCount);
 
     // Heading-less / custom-heading recipes still extract structured ingredients
     const lauraBread = groups.find((g) => g.slug === "banana_bread_laura");
@@ -31,8 +37,8 @@ describe("migrated recipe catalog & full static build", () => {
     const expectedRecipeCount = loadAllRecipes(join(projectRoot, "content", "recipes")).length;
     const stats = await buildSite(projectRoot);
     expect(stats.recipeCount).toBe(expectedRecipeCount);
-    expect(stats.recipeCount).toBeGreaterThanOrEqual(49);
-    expect(stats.htmlPagesWritten).toBeGreaterThan(150);
+    expect(stats.recipeCount).toBeGreaterThan(0);
+    expect(stats.htmlPagesWritten).toBeGreaterThanOrEqual(stats.recipeCount * 3 + 3);
 
     const distDir = join(projectRoot, "dist");
     expect(readFileSync(join(distDir, "CNAME"), "utf8").trim()).toBe("mowery.dev");
