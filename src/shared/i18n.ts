@@ -6,7 +6,18 @@ export interface UiStrings {
   readonly htmlLang: string;
   readonly ogLocale: string;
   readonly routePrefix: string;
+  readonly skipToMain: string;
+  readonly opensInNewTab: string;
+  readonly languageNavLabel: string;
+  readonly categoryNavLabel: string;
+  readonly kitchenControlsLabel: string;
+  readonly themeGroupLabel: string;
+  readonly themeSystem: string;
+  readonly themeLight: string;
+  readonly themeDark: string;
+  readonly themeStatusAnnouncement: (modeLabel: string) => string;
   readonly searchPlaceholder: string;
+  readonly searchSubmit: string;
   readonly searchClear: string;
   readonly noSearchResults: string;
   readonly addRecipe: string;
@@ -22,7 +33,6 @@ export interface UiStrings {
   readonly tempLabel: string;
   readonly tempOriginal: string;
   readonly wakeLockLabel: string;
-  readonly wakeLockActive: string;
   readonly resetChecks: string;
   readonly shareRecipe: string;
   readonly shareCopied: string;
@@ -32,7 +42,6 @@ export interface UiStrings {
   readonly fallbackLanguageNotice: (fromName: string) => string;
   readonly improveTranslation: string;
   readonly offlineNotice: string;
-  readonly convertedFromTooltip: (original: string) => string;
   readonly backToAllRecipes: string;
   readonly languageNames: Readonly<Record<Locale, string>>;
 }
@@ -62,7 +71,18 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     htmlLang: "en",
     ogLocale: "en_US",
     routePrefix: "",
+    skipToMain: "Skip to main content",
+    opensInNewTab: "opens in a new tab",
+    languageNavLabel: "Language",
+    categoryNavLabel: "Recipe categories",
+    kitchenControlsLabel: "Recipe scaling and unit controls",
+    themeGroupLabel: "Color theme",
+    themeSystem: "System",
+    themeLight: "Light",
+    themeDark: "Dark",
+    themeStatusAnnouncement: (mode) => `Color theme set to ${mode}.`,
     searchPlaceholder: "Search recipes, ingredients, or authors...",
+    searchSubmit: "Search",
     searchClear: "Clear search",
     noSearchResults: "No matching recipes found.",
     addRecipe: "+ Add Recipe",
@@ -78,7 +98,6 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     tempLabel: "Oven",
     tempOriginal: "Auto",
     wakeLockLabel: "Keep Awake",
-    wakeLockActive: "Screen Awake",
     resetChecks: "Clear checks",
     shareRecipe: "Share",
     shareCopied: "Link copied",
@@ -88,7 +107,6 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     fallbackLanguageNotice: (from) => `Shown in original ${from}.`,
     improveTranslation: "Improve translation on GitHub",
     offlineNotice: "Offline mode — showing saved cookbook copy",
-    convertedFromTooltip: (orig) => `Approx. converted from ${orig}`,
     backToAllRecipes: "All recipes",
     languageNames: LANGUAGE_NAMES_EN,
   },
@@ -98,7 +116,18 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     htmlLang: "de",
     ogLocale: "de_DE",
     routePrefix: "/de",
+    skipToMain: "Zum Hauptinhalt springen",
+    opensInNewTab: "öffnet in einem neuen Tab",
+    languageNavLabel: "Sprache",
+    categoryNavLabel: "Rezeptkategorien",
+    kitchenControlsLabel: "Mengen- und Einheitensteuerung",
+    themeGroupLabel: "Farbschema",
+    themeSystem: "System",
+    themeLight: "Hell",
+    themeDark: "Dunkel",
+    themeStatusAnnouncement: (mode) => `Farbschema auf ${mode} gesetzt.`,
     searchPlaceholder: "Rezepte, Zutaten oder Autoren suchen...",
+    searchSubmit: "Suchen",
     searchClear: "Suche löschen",
     noSearchResults: "Keine passenden Rezepte gefunden.",
     addRecipe: "+ Rezept hinzufügen",
@@ -114,7 +143,6 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     tempLabel: "Ofen",
     tempOriginal: "Auto",
     wakeLockLabel: "Display wach",
-    wakeLockActive: "Display aktiv",
     resetChecks: "Haken löschen",
     shareRecipe: "Teilen",
     shareCopied: "Link kopiert",
@@ -124,7 +152,6 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     fallbackLanguageNotice: (from) => `Im Original (${from}) angezeigt.`,
     improveTranslation: "Übersetzung auf GitHub verbessern",
     offlineNotice: "Offline-Modus — gespeicherte Kopie",
-    convertedFromTooltip: (orig) => `Ca. umgerechnet von ${orig}`,
     backToAllRecipes: "Alle Rezepte",
     languageNames: LANGUAGE_NAMES_DE,
   },
@@ -134,7 +161,18 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     htmlLang: "pt-BR",
     ogLocale: "pt_BR",
     routePrefix: "/pt-br",
+    skipToMain: "Pular para o conteúdo principal",
+    opensInNewTab: "abre em uma nova aba",
+    languageNavLabel: "Idioma",
+    categoryNavLabel: "Categorias de receitas",
+    kitchenControlsLabel: "Controles de porções e unidades",
+    themeGroupLabel: "Tema de cores",
+    themeSystem: "Sistema",
+    themeLight: "Claro",
+    themeDark: "Escuro",
+    themeStatusAnnouncement: (mode) => `Tema de cores definido para ${mode}.`,
     searchPlaceholder: "Buscar receitas, ingredientes ou autores...",
+    searchSubmit: "Buscar",
     searchClear: "Limpar busca",
     noSearchResults: "Nenhuma receita encontrada.",
     addRecipe: "+ Adicionar Receita",
@@ -150,7 +188,6 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     tempLabel: "Forno",
     tempOriginal: "Auto",
     wakeLockLabel: "Tela acesa",
-    wakeLockActive: "Tela ativa",
     resetChecks: "Limpar marcações",
     shareRecipe: "Compartilhar",
     shareCopied: "Link copiado",
@@ -160,7 +197,6 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     fallbackLanguageNotice: (from) => `Exibido no original em ${from}.`,
     improveTranslation: "Melhorar tradução no GitHub",
     offlineNotice: "Modo offline — exibindo cópia salva",
-    convertedFromTooltip: (orig) => `Convertido aprox. de ${orig}`,
     backToAllRecipes: "Todas as receitas",
     languageNames: LANGUAGE_NAMES_PT,
   },

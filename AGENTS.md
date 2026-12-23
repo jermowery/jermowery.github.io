@@ -53,8 +53,8 @@ Context, architectural invariants, and daily commands for coding agents working 
    - Contributors edit Markdown via GitHub's web UI or Issue Form. Never require shortcodes or custom syntax beyond plain Markdown.
    - `1×` scale + `Original` units must display the author's exact original ingredient text. Cross-dimension `cups ↔ grams` conversion runs **only** for unambiguous staples in `src/shared/units.ts`; never guess weights or milliliters for ambiguous items (`1½ cup mashed bananas`, `same amount of milk`).
 5. **Accessibility & Kitchen Touch Ergonomics**:
-   - All interactive kitchen toolbar controls, filter chips, and checkboxes must meet WCAG 2.2 AA contrast in both light and dark modes and provide `>= 44×44` CSS pixel touch targets on coarse pointers / mobile viewports.
-   - Core recipe text must remain 100% readable with JavaScript disabled (progressive enhancement) and print cleanly via `@media print`.
+   - All generated pages must pass `tests/a11y.test.ts` (real headless Chromium & Firefox `axe-core` scan for `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, `best-practice`, and `target-size` across light, dark, forced-colors, print, `360×640` mobile, and `320px` reflow viewports) with zero violations.
+   - Maintain the three-option theme selector (`System` | `Light` | `Dark`) using native `<button type="button">` elements with `aria-pressed` that never preview/change theme on focus, native `<input type="checkbox">` inside `<li>` items (never `<li role="checkbox">`), `>= 44×44` CSS pixel (`2.75rem`) touch targets, `>= 4.5:1` text contrast and `>= 3:1` control border contrast in both themes, sequential heading levels, core readability with JavaScript disabled, and accessible `@media print` styles (including expanded external link URLs and un-stuck columns).
 
 ---
 

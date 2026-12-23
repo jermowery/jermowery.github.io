@@ -1,0 +1,415 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, normalize, resolve } from "node:path";
+import { type Browser, chromium, firefox } from "playwright";
+import { buildSite } from "../scripts/build.ts";
+
+const projectRoot = resolve(import.meta.dir, "..");
+const distDir = join(projectRoot, "dist");
+const axeSource = readFileSync(join(projectRoot, "node_modules", "axe-core", "axe.min.js"), "utf8");
+
+interface AxeViolationNode {
+  readonly html: string;
+  readonly target: readonly string[];
+  readonly failureSummary?: string;
+}
+
+interface AxeViolation {
+  readonly id: string;
+  readonly impact?: string;
+  readonly description: string;
+  readonly nodes: readonly AxeViolationNode[];
+}
+
+interface AxeRunResult {
+  readonly violations: readonly AxeViolation[];
+}
+
+let server: ReturnType<typeof Bun.serve> | undefined;
+let baseUrl = "";
+let browser: Browser | undefined;
+
+beforeAll(async () => {
+  await buildSite(projectRoot);
+
+  server = Bun.serve({
+    port: 0,
+    fetch(req) {
+      const url = new URL(req.url);
+      // Stub external Google Analytics script in tests so pages settle immediately offline
+      if (url.pathname.startsWith("/gtag/")) {
+        return new Response("", { status: 204 });
+      }
+      const decoded = decodeURIComponent(url.pathname);
+      const safeRel = normalize(decoded).replace(/^(\.\.(\/|\\|$))+/, "");
+      let candidate = join(distDir, safeRel);
+      if (!candidate.startsWith(distDir)) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+        candidate = join(candidate, "index.html");
+      } else if (!existsSync(candidate) && existsSync(join(candidate, "index.html"))) {
+        candidate = join(candidate, "index.html");
+      }
+      if (!existsSync(candidate) || statSync(candidate).isDirectory()) {
+        return new Response("Not Found", { status: 404 });
+      }
+      return new Response(Bun.file(candidate));
+    },
+  });
+
+  baseUrl = `http://127.0.0.1:${server.port}`;
+  browser = await chromium.launch({ headless: true });
+}, 30_000);
+
+afterAll(async () => {
+  if (browser !== undefined) {
+    await browser.close();
+  }
+  if (server !== undefined) {
+    server.stop(true);
+  }
+});
+
+async function runAxeOnPage(page: import("playwright").Page): Promise<readonly AxeViolation[]> {
+  await page.addScriptTag({ content: axeSource });
+  const results = (await page.evaluate(async () => {
+    const axeGlobal = (
+      globalThis as unknown as {
+        axe: {
+          run: (context: Document, options: unknown) => Promise<{ violations: AxeViolation[] }>;
+        };
+      }
+    ).axe;
+    return await axeGlobal.run(document, {
+      runOnly: {
+        type: "tag",
+        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
+      },
+      rules: {
+        "target-size": { enabled: true },
+      },
+    });
+  })) as AxeRunResult;
+
+  return results.violations;
+}
+
+function formatViolations(
+  route: string,
+  mode: string,
+  violations: readonly AxeViolation[],
+): string {
+  if (violations.length === 0) {
+    return "";
+  }
+  return violations
+    .map((v) => {
+      const details = v.nodes
+        .slice(0, 3)
+        .map((n) => `  target=${n.target.join(" ")} html=${n.html}\n  ${n.failureSummary ?? ""}`)
+        .join("\n");
+      return `[${route} @ ${mode}] ${v.id} (${v.impact ?? "unknown"}): ${v.description}\n${details}`;
+    })
+    .join("\n\n");
+}
+
+describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility", () => {
+  const routesToScan = [
+    "/",
+    "/tags/dessert/",
+    "/recipes/waffles/",
+    "/recipes/spinach_pasta/",
+    "/recipes/brigadeiros/",
+    "/recipes/sues_focaccia/",
+    "/recipes/flan/",
+    "/de/recipes/fondue/",
+    "/pt-br/",
+  ] as const;
+
+  test("passes axe-core with zero violations across routes in both light and dark modes", async () => {
+    if (browser === undefined) {
+      throw new Error("Browser failed to initialize");
+    }
+
+    for (const scheme of ["light", "dark"] as const) {
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        colorScheme: scheme,
+      });
+      await context.route("https://www.googletagmanager.com/**", (route) =>
+        route.fulfill({ status: 204, body: "" }),
+      );
+      const page = await context.newPage();
+
+      for (const route of routesToScan) {
+        await page.goto(`${baseUrl}${route}`, { waitUntil: "domcontentloaded" });
+        // Ensure theme matches scheme
+        await page.evaluate((s) => {
+          document.documentElement.setAttribute("data-theme", s);
+        }, scheme);
+
+        const violations = await runAxeOnPage(page);
+        expect(formatViolations(route, scheme, violations)).toBe("");
+      }
+
+      await context.close();
+    }
+  }, 30_000);
+
+  test("passes axe-core in interactive states (checked ingredients/steps, Metric + 2x scale, print media, forced-colors)", async () => {
+    if (browser === undefined) {
+      throw new Error("Browser failed to initialize");
+    }
+
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      colorScheme: "light",
+    });
+    await context.route("https://www.googletagmanager.com/**", (route) =>
+      route.fulfill({ status: 204, body: "" }),
+    );
+    const page = await context.newPage();
+    await page.goto(`${baseUrl}/recipes/waffles/`, { waitUntil: "domcontentloaded" });
+
+    // Toggle 2x scale, Metric units, and check first ingredient & step
+    await page.click('button[data-scale="2"]');
+    await page.click('button[data-unit-system="metric"]');
+    const firstCheckbox = page.locator("input.step-checkbox").first();
+    await firstCheckbox.check();
+
+    expect(
+      formatViolations("/recipes/waffles/", "interactive-light", await runAxeOnPage(page)),
+    ).toBe("");
+
+    // Print media emulation scan (print/SKILL.md)
+    await page.emulateMedia({ media: "print" });
+    expect(formatViolations("/recipes/waffles/", "print", await runAxeOnPage(page))).toBe("");
+
+    // Forced-colors emulation scan (color-contrast/SKILL.md)
+    await page.emulateMedia({ media: "screen", forcedColors: "active" });
+    expect(formatViolations("/recipes/waffles/", "forced-colors", await runAxeOnPage(page))).toBe(
+      "",
+    );
+
+    await context.close();
+  }, 20_000);
+
+  test("enforces >= 44x44px touch targets on 360x640 mobile viewport and zero horizontal overflow at 320px reflow", async () => {
+    if (browser === undefined) {
+      throw new Error("Browser failed to initialize");
+    }
+
+    const context = await browser.newContext({
+      viewport: { width: 360, height: 640 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await context.route("https://www.googletagmanager.com/**", (route) =>
+      route.fulfill({ status: 204, body: "" }),
+    );
+    const page = await context.newPage();
+
+    await page.goto(`${baseUrl}/recipes/waffles/`, { waitUntil: "domcontentloaded" });
+    expect(formatViolations("/recipes/waffles/", "mobile-360x640", await runAxeOnPage(page))).toBe(
+      "",
+    );
+
+    // Measure primary interactive control boxes on mobile (>= 44x44 CSS pixels)
+    const undersized = await page.evaluate(() => {
+      const selectors = [
+        ".brand-link",
+        ".search-input",
+        ".search-submit-btn",
+        ".lang-link",
+        ".btn-add-recipe",
+        ".utility-btn",
+        ".segmented-control button",
+        ".servings-input",
+        ".action-chip:not([hidden])",
+        ".theme-mode-btn",
+        ".tag-pill",
+        ".checkable-item",
+      ];
+      const bad: string[] = [];
+      for (const sel of selectors) {
+        for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+          if (el.hidden || el.offsetParent === null) {
+            continue;
+          }
+          const rect = el.getBoundingClientRect();
+          if (rect.width < 43.5 || rect.height < 43.5) {
+            bad.push(
+              `${sel} ("${el.textContent?.trim().slice(0, 24) ?? ""}") -> ${rect.width.toFixed(1)}x${rect.height.toFixed(1)}`,
+            );
+          }
+        }
+      }
+      return bad;
+    });
+    expect(undersized).toEqual([]);
+
+    // WCAG 1.4.10 Reflow at 320px width: zero horizontal document overflow
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const route of ["/", "/recipes/waffles/"] as const) {
+      await page.goto(`${baseUrl}${route}`, { waitUntil: "domcontentloaded" });
+      const overflowPx = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflowPx).toBeLessThanOrEqual(1);
+    }
+
+    await context.close();
+  }, 20_000);
+
+  test("satisfies three-option theme selector & keyboard accessibility requirements (no theme change on focus, skip link works, Space toggles native checkboxes)", async () => {
+    if (browser === undefined) {
+      throw new Error("Browser failed to initialize");
+    }
+
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      colorScheme: "dark",
+    });
+    await context.route("https://www.googletagmanager.com/**", (route) =>
+      route.fulfill({ status: 204, body: "" }),
+    );
+    const page = await context.newPage();
+    await page.goto(`${baseUrl}/recipes/waffles/`, { waitUntil: "domcontentloaded" });
+
+    // 1. Default mode is "system", resolved theme tracks OS "dark", stored value is NOT overwritten to "dark"
+    expect(await page.getAttribute("html", "data-theme-mode")).toBe("system");
+    expect(await page.getAttribute("html", "data-theme")).toBe("dark");
+    expect(await page.evaluate(() => localStorage.getItem("theme-mode"))).toBeNull();
+
+    // 2. All 3 theme buttons exist and exactly one has aria-pressed="true"
+    const themeBtns = page.locator(".theme-mode-btn");
+    expect(await themeBtns.count()).toBe(3);
+    expect(await page.locator('.theme-mode-btn[aria-pressed="true"]').count()).toBe(1);
+
+    // 3. Focusing "Light" button MUST NOT preview or change the page theme!
+    const lightBtn = page.locator('.theme-mode-btn[data-theme-value="light"]');
+    await lightBtn.focus();
+    expect(await page.getAttribute("html", "data-theme")).toBe("dark");
+
+    // 4. Activating "Light" with Enter changes theme once and persists "light"
+    await page.keyboard.press("Enter");
+    expect(await page.getAttribute("html", "data-theme-mode")).toBe("light");
+    expect(await page.getAttribute("html", "data-theme")).toBe("light");
+    expect(await page.evaluate(() => localStorage.getItem("theme-mode"))).toBe("light");
+
+    // 5. Selecting "System" with Space restores OS tracking and stores "system" (not "dark")
+    const sysBtn = page.locator('.theme-mode-btn[data-theme-value="system"]');
+    await sysBtn.focus();
+    await page.keyboard.press("Space");
+    expect(await page.getAttribute("html", "data-theme-mode")).toBe("system");
+    expect(await page.getAttribute("html", "data-theme")).toBe("dark");
+    expect(await page.evaluate(() => localStorage.getItem("theme-mode"))).toBe("system");
+
+    // 6. Skip link is first focusable element, visible on focus, and moves focus to <main id="main-content">
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.keyboard.press("Tab");
+    const focusedClass = await page.evaluate(() => document.activeElement?.className ?? "");
+    expect(focusedClass).toContain("skip-link");
+    await page.keyboard.press("Enter");
+    const activeIdAfterSkip = await page.evaluate(() => document.activeElement?.id ?? "");
+    expect(activeIdAfterSkip).toBe("main-content");
+
+    // 7. Native ingredient checkbox toggles with Space key
+    const firstCb = page.locator("input.step-checkbox").first();
+    await firstCb.focus();
+    expect(await firstCb.isChecked()).toBe(false);
+    await page.keyboard.press("Space");
+    expect(await firstCb.isChecked()).toBe(true);
+
+    await context.close();
+  }, 20_000);
+
+  test("verifies progressive enhancement (JS disabled), offline-shell hydration, and cross-browser Firefox WCAG 2.2 AA", async () => {
+    if (browser === undefined) {
+      throw new Error("Browser failed to initialize");
+    }
+
+    // 1. Progressive enhancement: core recipe catalog and recipe ingredients/instructions work with JavaScript disabled
+    const noJsContext = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      javaScriptEnabled: false,
+    });
+    const noJsPage = await noJsContext.newPage();
+
+    await noJsPage.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
+    expect(await noJsPage.locator("article.recipe-card").count()).toBeGreaterThanOrEqual(49);
+    expect(await noJsPage.locator('form[role="search"] button[type="submit"]').isVisible()).toBe(
+      true,
+    );
+
+    await noJsPage.goto(`${baseUrl}/recipes/waffles/`, { waitUntil: "domcontentloaded" });
+    expect(await noJsPage.locator("h1").textContent()).toContain("Waffles");
+    const ingredientsText = (await noJsPage.locator(".recipe-body").textContent()) ?? "";
+    expect(ingredientsText.toLowerCase()).toContain("flour");
+    await noJsContext.close();
+
+    // 2. Offline PWA shell hydration passes axe-core both as catalog fallback and as offline recipe fallback
+    const offlineShellHtml = readFileSync(join(distDir, "offline-shell.html"), "utf8");
+    const offlineContext = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      colorScheme: "light",
+    });
+    await offlineContext.route("https://www.googletagmanager.com/**", (route) =>
+      route.fulfill({ status: 204, body: "" }),
+    );
+    const offlinePage = await offlineContext.newPage();
+
+    await offlinePage.goto(`${baseUrl}/offline-shell.html`, { waitUntil: "networkidle" });
+    expect(await offlinePage.locator("article.recipe-card").count()).toBeGreaterThanOrEqual(49);
+    expect(
+      formatViolations("/offline-shell.html", "hydrated-catalog", await runAxeOnPage(offlinePage)),
+    ).toBe("");
+
+    // Simulate Service Worker serving offline-shell.html when navigating to an uncached recipe URL offline
+    await offlineContext.route(`${baseUrl}/recipes/waffles/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        body: offlineShellHtml,
+      }),
+    );
+    await offlinePage.goto(`${baseUrl}/recipes/waffles/`, { waitUntil: "networkidle" });
+    expect(await offlinePage.locator("h1").textContent()).toContain("Waffles");
+    expect(
+      formatViolations(
+        "/recipes/waffles/ (offline-shell)",
+        "hydrated-recipe",
+        await runAxeOnPage(offlinePage),
+      ),
+    ).toBe("");
+    await offlineContext.close();
+
+    // 3. Cross-browser verification in real headless Firefox when available in cache
+    if (existsSync(firefox.executablePath())) {
+      const ffBrowser = await firefox.launch({ headless: true });
+      try {
+        const ffContext = await ffBrowser.newContext({
+          viewport: { width: 1280, height: 800 },
+          colorScheme: "dark",
+        });
+        await ffContext.route("https://www.googletagmanager.com/**", (route) =>
+          route.fulfill({ status: 204, body: "" }),
+        );
+        const ffPage = await ffContext.newPage();
+
+        for (const route of ["/", "/recipes/waffles/"] as const) {
+          await ffPage.goto(`${baseUrl}${route}`, { waitUntil: "domcontentloaded" });
+          await ffPage.evaluate(() => {
+            document.documentElement.setAttribute("data-theme", "dark");
+          });
+          expect(formatViolations(route, "firefox-dark", await runAxeOnPage(ffPage))).toBe("");
+        }
+
+        await ffContext.close();
+      } finally {
+        await ffBrowser.close();
+      }
+    }
+  }, 35_000);
+});

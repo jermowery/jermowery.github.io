@@ -94,6 +94,70 @@ export function validateRepositoryContent(
     }
   }
 
+  // 4. If dist/ exists, audit all generated HTML files for baseline HTML accessibility invariants
+  const distDir = join(projectRoot, "dist");
+  if (existsSync(distDir)) {
+    const walkHtml = (dir: string): string[] => {
+      const results: string[] = [];
+      for (const item of readdirSync(dir)) {
+        const full = join(dir, item);
+        if (statSync(full).isDirectory()) {
+          results.push(...walkHtml(full));
+        } else if (item.endsWith(".html")) {
+          results.push(full);
+        }
+      }
+      return results;
+    };
+
+    for (const htmlFile of walkHtml(distDir)) {
+      const rel = htmlFile.slice(distDir.length + 1);
+      const html = readFileSync(htmlFile, "utf8");
+
+      if (!/<html\b[^>]*\blang="[a-zA-Z-]+"/.test(html)) {
+        errors.push(`Generated HTML ${rel} is missing <html lang="...">.`);
+      }
+      if (html.includes("user-scalable=no") || html.includes("maximum-scale=1")) {
+        errors.push(`Generated HTML ${rel} restricts viewport zooming.`);
+      }
+      if (
+        !html.includes('class="skip-link"') ||
+        !html.includes('id="main-content" tabindex="-1"')
+      ) {
+        errors.push(
+          `Generated HTML ${rel} is missing skip-link or <main id="main-content" tabindex="-1">.`,
+        );
+      }
+
+      const h1Matches = html.match(/<h1\b/g) ?? [];
+      if (h1Matches.length !== 1) {
+        errors.push(
+          `Generated HTML ${rel} has ${h1Matches.length} <h1> elements (expected exactly 1).`,
+        );
+      }
+
+      // Verify sequential heading hierarchy (no skipped heading levels)
+      const headingLevels = [...html.matchAll(/<h([1-6])\b/g)].map((m) =>
+        Number.parseInt(m[1] ?? "1", 10),
+      );
+      let prevLevel = 0;
+      for (const lvl of headingLevels) {
+        if (prevLevel > 0 && lvl > prevLevel + 1) {
+          errors.push(`Skipped heading level h${prevLevel} -> h${lvl} in generated HTML ${rel}.`);
+          break;
+        }
+        prevLevel = lvl;
+      }
+
+      // Check every <img> tag has an explicit alt attribute (may be alt="" for decorative card thumbs)
+      for (const imgMatch of html.matchAll(/<img\b[^>]*>/g)) {
+        if (!/\balt="/.test(imgMatch[0])) {
+          errors.push(`<img> missing alt attribute in ${rel}: ${imgMatch[0]}`);
+        }
+      }
+    }
+  }
+
   return errors;
 }
 

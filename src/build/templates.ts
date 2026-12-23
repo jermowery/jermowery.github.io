@@ -15,7 +15,6 @@ export interface TagCountItem {
 }
 
 export function splitRecipeHtmlColumns(htmlBody: string): string {
-  // Split into sections starting at each <h2 ...> heading while preserving leading intro blocks
   const chunks = htmlBody.split(/(?=<h2\b)/g).filter((c) => c.trim() !== "");
   if (chunks.length < 2) {
     return `<div class="recipe-single-layout">${htmlBody}</div>`;
@@ -27,9 +26,9 @@ export function splitRecipeHtmlColumns(htmlBody: string): string {
   for (const chunk of chunks) {
     const hasIngredientList = chunk.includes('class="ingredient-list"');
     const hasInstructionList = chunk.includes('class="instruction-list"');
-    const hasFigure = chunk.includes('class="recipe-figure"');
+    const hasInlineImg = chunk.includes('class="recipe-img"');
 
-    if (hasIngredientList && !hasInstructionList && !hasFigure) {
+    if (hasIngredientList && !hasInstructionList && !hasInlineImg) {
       ingredientChunks.push(chunk);
     } else {
       stepChunks.push(chunk);
@@ -40,10 +39,11 @@ export function splitRecipeHtmlColumns(htmlBody: string): string {
     return `<div class="recipe-single-layout">${htmlBody}</div>`;
   }
 
+  // Use plain <div> rather than <aside> so ingredients remain part of <main> semantics (not a nested complementary landmark)
   return `<div class="recipe-split-layout">
-    <aside class="recipe-ingredients-col">
+    <div class="recipe-ingredients-col">
       ${ingredientChunks.join("\n")}
-    </aside>
+    </div>
     <div class="recipe-steps-col">
       ${stepChunks.join("\n")}
     </div>
@@ -159,14 +159,28 @@ export function renderPageShell(opts: PageShellOptions): string {
   }).join("");
 
   return `<!DOCTYPE html>
-<html lang="${strings.htmlLang}" data-locale="${opts.locale}">
+<html lang="${strings.htmlLang}" data-locale="${opts.locale}" data-theme-mode="system" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
   <title>${escapeHtml(opts.pageTitle)}</title>
   <meta name="description" content="${escapeHtml(opts.description)}" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#5e2ca5" />
+  <script>
+    (function () {
+      var stored = null;
+      try {
+        stored = localStorage.getItem("theme-mode");
+      } catch (e) {}
+      var mode = stored === "light" || stored === "dark" ? stored : "system";
+      var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var resolved = mode === "system" ? (dark ? "dark" : "light") : mode;
+      document.documentElement.setAttribute("data-theme-mode", mode);
+      document.documentElement.setAttribute("data-theme", resolved);
+    })();
+  </script>
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
   ${hreflangLinks}
   <link rel="alternate" hreflang="x-default" href="${escapeHtml(xDefaultHref)}" />
@@ -204,7 +218,8 @@ export function renderPageShell(opts: PageShellOptions): string {
   </script>
 </head>
 <body>
-  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <a class="skip-link" href="#main-content">${escapeHtml(strings.skipToMain)}</a>
+  <span id="new-tab-hint" hidden>${escapeHtml(strings.opensInNewTab)}</span>
   <div id="offline-banner" class="offline-banner" role="status" hidden>${escapeHtml(strings.offlineNotice)}</div>
   <header class="site-header">
     <div class="container header-inner">
@@ -212,36 +227,60 @@ export function renderPageShell(opts: PageShellOptions): string {
         <span>mowery<span class="brand-dot">.</span>dev</span>
       </a>
       <div class="search-box-wrap">
-        <form action="${escapeHtml(homeUrl(opts.locale))}" method="get" role="search">
+        <form class="search-form" action="${escapeHtml(homeUrl(opts.locale))}" method="get" role="search">
           <label class="sr-only" for="recipe-search-input">${escapeHtml(strings.searchPlaceholder)}</label>
           <div class="search-input-shell">
-            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="7"></circle>
               <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
             </svg>
             <input id="recipe-search-input" class="search-input" type="search" name="query" placeholder="${escapeHtml(strings.searchPlaceholder)}" autocomplete="off" />
             <button id="recipe-search-clear" class="search-clear-btn" type="button" aria-label="${escapeHtml(strings.searchClear)}" hidden>×</button>
+            <button id="recipe-search-submit" class="search-submit-btn" type="submit">${escapeHtml(strings.searchSubmit)}</button>
           </div>
         </form>
         <div id="nav-search-results" class="search-dropdown" hidden></div>
       </div>
       <div class="header-controls">
-        <nav class="lang-switcher" aria-label="Language">
+        <nav class="lang-switcher" aria-label="${escapeHtml(strings.languageNavLabel)}">
           ${langSwitcherHtml}
         </nav>
-        <a class="btn-add-recipe" href="${ADD_RECIPE_ISSUE_URL}" target="_blank" rel="noopener noreferrer">${escapeHtml(strings.addRecipe)}</a>
+        <a class="btn-add-recipe" href="${ADD_RECIPE_ISSUE_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">${escapeHtml(strings.addRecipe)}</a>
       </div>
     </div>
   </header>
 
-  <main id="main-content">
+  <main id="main-content" tabindex="-1">
     ${opts.bodyHtml}
   </main>
 
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© mowery.dev · ${escapeHtml(strings.siteTagline)}</span>
-      <a href="https://github.com/jermowery/jermowery.github.io" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <div class="footer-controls">
+        <div class="theme-switcher" role="group" aria-label="${escapeHtml(strings.themeGroupLabel)}">
+          <button type="button" class="theme-mode-btn" data-theme-value="system" aria-pressed="true">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="16" height="16">
+              <path fill="none" stroke="currentColor" stroke-width="2" d="M3 4h18v12H3zM8 20h8" />
+            </svg>
+            <span>${escapeHtml(strings.themeSystem)}</span>
+          </button>
+          <button type="button" class="theme-mode-btn" data-theme-value="light" aria-pressed="false">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="16" height="16">
+              <circle cx="12" cy="12" r="5" fill="currentColor" />
+            </svg>
+            <span>${escapeHtml(strings.themeLight)}</span>
+          </button>
+          <button type="button" class="theme-mode-btn" data-theme-value="dark" aria-pressed="false">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="16" height="16">
+              <path fill="currentColor" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+            </svg>
+            <span>${escapeHtml(strings.themeDark)}</span>
+          </button>
+        </div>
+        <p id="theme-status" class="sr-only" aria-live="polite"></p>
+        <a class="footer-link" href="https://github.com/jermowery/jermowery.github.io" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">GitHub</a>
+      </div>
     </div>
   </footer>
   <script type="module" src="/js/app.js"></script>
@@ -272,10 +311,10 @@ export function renderCatalogPage(options: {
 
   const allChipActive = options.activeTagSlug === "all";
   const tagChipsHtml = [
-    `<a class="filter-chip${allChipActive ? " is-active" : ""}" href="${escapeHtml(homeUrl(options.locale))}" data-filter-tag="all"${allChipActive ? ' aria-current="true"' : ""}><span>${escapeHtml(strings.allRecipes)}</span><span class="chip-count">${options.recipes.length}</span></a>`,
+    `<a class="filter-chip${allChipActive ? " is-active" : ""}" href="${escapeHtml(homeUrl(options.locale))}" data-filter-tag="all"${allChipActive ? ' aria-current="page"' : ""}><span>${escapeHtml(strings.allRecipes)}</span><span class="chip-count">${options.recipes.length}</span></a>`,
     ...options.tags.map((t) => {
       const isSelected = t.slug === options.activeTagSlug;
-      return `<a class="filter-chip${isSelected ? " is-active" : ""}" href="${escapeHtml(tagUrl(t.slug, options.locale))}" data-filter-tag="${escapeHtml(t.slug)}"${isSelected ? ' aria-current="true"' : ""}><span>${escapeHtml(t.tag)}</span><span class="chip-count">${t.count}</span></a>`;
+      return `<a class="filter-chip${isSelected ? " is-active" : ""}" href="${escapeHtml(tagUrl(t.slug, options.locale))}" data-filter-tag="${escapeHtml(t.slug)}"${isSelected ? ' aria-current="page"' : ""}><span>${escapeHtml(t.tag)}</span><span class="chip-count">${t.count}</span></a>`;
     }),
   ].join("\n        ");
 
@@ -294,9 +333,10 @@ export function renderCatalogPage(options: {
           ? " hidden"
           : "";
       const primaryCategory = recipe.frontmatter.tags[0] ?? "recipe";
+      // Decorative alt="" on card thumbnail because <h2> inside the same <a> already names the link (avoids redundant double announcement)
       const mediaHtml =
         recipe.heroImage !== undefined
-          ? `<div class="card-media"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}" loading="lazy" decoding="async" /></div>`
+          ? `<div class="card-media"><img src="${escapeHtml(recipe.heroImage)}" alt="" loading="lazy" decoding="async" /></div>`
           : `<div class="card-typographic-banner" aria-hidden="true"><span class="banner-category">${escapeHtml(primaryCategory)}</span><span class="banner-ornament">✦</span></div>`;
 
       const tagPills = recipe.frontmatter.tags
@@ -330,12 +370,12 @@ export function renderCatalogPage(options: {
     .join("\n        ");
 
   const bodyHtml = `
-    <section class="catalog-section container">
+    <section class="catalog-section container" aria-labelledby="catalog-heading">
       <div class="catalog-header">
-        <h1>${escapeHtml(heading)}</h1>
-        <span id="catalog-recipe-count" class="count-pill">${escapeHtml(strings.recipesCount(visibleInitial))}</span>
+        <h1 id="catalog-heading">${escapeHtml(heading)}</h1>
+        <span id="catalog-recipe-count" class="count-pill" aria-live="polite">${escapeHtml(strings.recipesCount(visibleInitial))}</span>
       </div>
-      <nav class="tag-filter-bar" aria-label="Filter by meal or category">
+      <nav class="tag-filter-bar" aria-label="${escapeHtml(strings.categoryNavLabel)}">
         ${tagChipsHtml}
       </nav>
       <div id="recipe-card-grid" class="recipe-grid" data-initial-tag="${escapeHtml(options.activeTagSlug)}">
@@ -387,7 +427,7 @@ export function renderRecipeDetailPage(options: {
     const fromName = strings.languageNames[recipe.frontmatter.translatedFrom];
     provenanceHtml = `<div class="translation-banner">
       <span>${escapeHtml(strings.autoTranslatedNotice(fromName))}</span>
-      <a href="${escapeHtml(recipe.editUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(strings.improveTranslation)} →</a>
+      <a href="${escapeHtml(recipe.editUrl)}" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">${escapeHtml(strings.improveTranslation)} →</a>
     </div>`;
   } else if (
     recipe.frontmatter.translationStatus === "fallback" &&
@@ -396,16 +436,15 @@ export function renderRecipeDetailPage(options: {
     const fromName = strings.languageNames[recipe.frontmatter.translatedFrom];
     provenanceHtml = `<div class="translation-banner">
       <span>${escapeHtml(strings.fallbackLanguageNotice(fromName))}</span>
-      <a href="${escapeHtml(recipe.editUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(strings.improveTranslation)} →</a>
+      <a href="${escapeHtml(recipe.editUrl)}" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">${escapeHtml(strings.improveTranslation)} →</a>
     </div>`;
   }
 
-  // Only show top hero box if the hero image isn't already rendered inline in the Markdown body
   const heroAlreadyInline =
     recipe.heroImage !== undefined && recipe.htmlBody.includes(`src="${recipe.heroImage}"`);
   const heroHtml =
     recipe.heroImage !== undefined && !heroAlreadyInline
-      ? `<figure class="recipe-hero"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}" decoding="async" /></figure>`
+      ? `<div class="recipe-hero"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}" decoding="async" /></div>`
       : "";
 
   const servingsStepperHtml =
@@ -432,18 +471,18 @@ export function renderRecipeDetailPage(options: {
         </div>
         <div class="recipe-utility-actions">
           <button type="button" id="share-recipe-btn" class="utility-btn"><span class="btn-label">${escapeHtml(strings.shareRecipe)}</span></button>
-          <button type="button" id="print-recipe-btn" class="utility-btn">${escapeHtml(strings.printRecipe)}</button>
-          <a class="utility-btn" href="${escapeHtml(recipe.editUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(strings.editOnGithub)}</a>
+          <button type="button" id="print-recipe-btn" class="utility-btn print-hide">${escapeHtml(strings.printRecipe)}</button>
+          <a class="utility-btn" href="${escapeHtml(recipe.editUrl)}" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">${escapeHtml(strings.editOnGithub)}</a>
         </div>
         ${provenanceHtml}
       </header>
 
       ${heroHtml}
 
-      <section id="kitchen-toolbar" class="kitchen-toolbar"${recipe.frontmatter.servings !== undefined ? ` data-base-servings="${recipe.frontmatter.servings}"` : ""}>
+      <div id="kitchen-toolbar" class="kitchen-toolbar" role="region" aria-label="${escapeHtml(strings.kitchenControlsLabel)}"${recipe.frontmatter.servings !== undefined ? ` data-base-servings="${recipe.frontmatter.servings}"` : ""}>
         <div class="toolbar-group">
-          <span class="toolbar-label">${escapeHtml(strings.scaleLabel)}</span>
-          <div class="segmented-control" role="group" aria-label="${escapeHtml(strings.scaleLabel)}">
+          <span class="toolbar-label" id="scale-group-label">${escapeHtml(strings.scaleLabel)}</span>
+          <div class="segmented-control" role="group" aria-labelledby="scale-group-label">
             <button type="button" data-scale="0.5" aria-pressed="false">½×</button>
             <button type="button" data-scale="1" class="is-active" aria-pressed="true">1×</button>
             <button type="button" data-scale="2" aria-pressed="false">2×</button>
@@ -453,8 +492,8 @@ export function renderRecipeDetailPage(options: {
         </div>
 
         <div class="toolbar-group">
-          <span class="toolbar-label">${escapeHtml(strings.unitsLabel)}</span>
-          <div class="segmented-control" role="group" aria-label="${escapeHtml(strings.unitsLabel)}">
+          <span class="toolbar-label" id="units-group-label">${escapeHtml(strings.unitsLabel)}</span>
+          <div class="segmented-control" role="group" aria-labelledby="units-group-label">
             <button type="button" data-unit-system="original" class="is-active" aria-pressed="true">${escapeHtml(strings.unitOriginal)}</button>
             <button type="button" data-unit-system="us" aria-pressed="false">${escapeHtml(strings.unitUs)}</button>
             <button type="button" data-unit-system="metric" aria-pressed="false">${escapeHtml(strings.unitMetric)}</button>
@@ -462,8 +501,8 @@ export function renderRecipeDetailPage(options: {
         </div>
 
         <div class="toolbar-group">
-          <span class="toolbar-label">${escapeHtml(strings.tempLabel)}</span>
-          <div class="segmented-control" role="group" aria-label="${escapeHtml(strings.tempLabel)}">
+          <span class="toolbar-label" id="temp-group-label">${escapeHtml(strings.tempLabel)}</span>
+          <div class="segmented-control" role="group" aria-labelledby="temp-group-label">
             <button type="button" data-temp-unit="original" class="is-active" aria-pressed="true">${escapeHtml(strings.tempOriginal)}</button>
             <button type="button" data-temp-unit="F" aria-pressed="false">°F</button>
             <button type="button" data-temp-unit="C" aria-pressed="false">°C</button>
@@ -471,11 +510,11 @@ export function renderRecipeDetailPage(options: {
         </div>
 
         <div class="toolbar-actions">
-          <button type="button" id="wake-lock-btn" class="action-chip" aria-pressed="false"><span class="wake-label">${escapeHtml(strings.wakeLockLabel)}</span></button>
+          <button type="button" id="wake-lock-btn" class="action-chip" aria-pressed="false">${escapeHtml(strings.wakeLockLabel)}</button>
           <button type="button" id="reset-checks-btn" class="action-chip" hidden>${escapeHtml(strings.resetChecks)}</button>
         </div>
         <div id="kitchen-live-status" class="sr-only" aria-live="polite"></div>
-      </section>
+      </div>
 
       <div id="recipe-content" class="recipe-body" data-recipe-slug="${escapeHtml(recipe.slug)}">
         ${bodyColumnsHtml}
@@ -510,14 +549,13 @@ export function renderOfflineShellPage(): string {
     alternatePaths: { en: "/", de: "/de/", "pt-BR": "/pt-br/" },
     ogImagePath: "/og/home.jpg",
     ogType: "website",
-    bodyHtml: `<div id="offline-shell-mount" class="container" style="padding: 32px 20px;">Loading saved recipe...</div>`,
+    bodyHtml: `<div id="offline-shell-mount"><div class="container"><h1 class="sr-only">mowery.dev Recipes</h1><p>Loading saved recipe...</p></div></div>`,
   });
 }
 
 export function renderSitemapXml(groups: readonly LoadedRecipeGroup[]): string {
   const urlEntries: string[] = [];
 
-  // Home routes
   const homeAlts = LOCALES.map(
     (loc) =>
       `    <xhtml:link rel="alternate" hreflang="${UI_STRINGS[loc].htmlLang}" href="${SITE_ORIGIN}${homeUrl(loc)}" />`,
@@ -530,7 +568,6 @@ ${homeAlts}
   </url>`);
   }
 
-  // Recipe routes across all locales
   for (const group of groups) {
     const alts = LOCALES.map(
       (loc) =>

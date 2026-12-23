@@ -13,7 +13,10 @@ import { convertOvenTemp, formatScaledIngredientQuantity } from "../shared/units
 const STORAGE_UNIT_KEY = "mowery_recipes_unit_system";
 const STORAGE_TEMP_KEY = "mowery_recipes_temp_unit";
 const STORAGE_LOCALE_KEY = "mowery_recipes_locale";
+const STORAGE_THEME_KEY = "theme-mode";
 const CHECKLIST_PREFIX = "mowery_recipes_checks:";
+
+type ThemeMode = "system" | "light" | "dark";
 
 interface WakeLockSentinelLike {
   readonly released: boolean;
@@ -52,7 +55,7 @@ function readStoredUnitSystem(): UnitSystem {
       return raw;
     }
   } catch {
-    // Ignore private-browsing storage restrictions
+    // Ignore storage access restrictions
   }
   return "original";
 }
@@ -69,6 +72,18 @@ function readStoredTempUnit(): TempUnit {
   return "original";
 }
 
+function readStoredThemeMode(): ThemeMode {
+  try {
+    const raw = localStorage.getItem(STORAGE_THEME_KEY);
+    if (raw === "light" || raw === "dark" || raw === "system") {
+      return raw;
+    }
+  } catch {
+    // Ignore
+  }
+  return "system";
+}
+
 function savePreference(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
@@ -77,11 +92,68 @@ function savePreference(key: string, value: string): void {
   }
 }
 
+function setupThemeSelector(locale: Locale): void {
+  const buttons = document.querySelectorAll<HTMLButtonElement>(".theme-mode-btn[data-theme-value]");
+  const statusEl = document.getElementById("theme-status");
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
+  const strings = UI_STRINGS[locale];
+  let currentMode: ThemeMode = readStoredThemeMode();
+
+  const resolveTheme = (mode: ThemeMode): "light" | "dark" => {
+    if (mode === "system") {
+      return prefersDark.matches ? "dark" : "light";
+    }
+    return mode;
+  };
+
+  const applyTheme = (mode: ThemeMode, announce: boolean): void => {
+    currentMode = mode;
+    const resolved = resolveTheme(mode);
+    document.documentElement.setAttribute("data-theme-mode", mode);
+    document.documentElement.setAttribute("data-theme", resolved);
+
+    for (const btn of buttons) {
+      const val = btn.getAttribute("data-theme-value");
+      const active = val === mode;
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+
+    if (announce && statusEl !== null) {
+      const modeLabel =
+        mode === "light"
+          ? strings.themeLight
+          : mode === "dark"
+            ? strings.themeDark
+            : strings.themeSystem;
+      statusEl.textContent = strings.themeStatusAnnouncement(modeLabel);
+    }
+  };
+
+  // Activate ONLY on explicit click (Enter / Space / pointer), NEVER on focus or hover
+  for (const btn of buttons) {
+    btn.addEventListener("click", () => {
+      const raw = btn.getAttribute("data-theme-value");
+      if (raw === "system" || raw === "light" || raw === "dark") {
+        savePreference(STORAGE_THEME_KEY, raw);
+        applyTheme(raw, true);
+      }
+    });
+  }
+
+  prefersDark.addEventListener("change", () => {
+    if (currentMode === "system") {
+      applyTheme("system", false);
+    }
+  });
+
+  applyTheme(currentMode, false);
+}
+
 function registerServiceWorker(): void {
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
-        // Non-fatal in local file/dev environments
+        // Non-fatal in local dev environments
       });
     });
   }
@@ -124,7 +196,7 @@ function setupShareAndPrint(locale: Locale): void {
           await navigator.share({ title, url });
           return;
         } catch {
-          // User dismissed sheet or unsupported
+          // Dismissed
         }
       }
       if (navigator.clipboard !== undefined) {
@@ -178,7 +250,6 @@ function setupRecipeKitchenControls(locale: Locale): void {
   const liveStatus = document.getElementById("kitchen-live-status");
 
   const applyKitchenState = (announce: boolean): void => {
-    // Update button aria-pressed states
     for (const btn of scaleButtons) {
       const btnScale = Number.parseFloat(btn.getAttribute("data-scale") ?? "1");
       const active = Math.abs(btnScale - currentScale) < 0.01;
@@ -216,14 +287,12 @@ function setupRecipeKitchenControls(locale: Locale): void {
       btn.classList.toggle("is-active", active);
     }
 
-    // Update all annotated ingredient quantities
     const qtySpans = recipeBody.querySelectorAll<HTMLElement>("span.ing-qty");
     for (const span of qtySpans) {
       const origText = span.getAttribute("data-orig") ?? span.textContent ?? "";
       if (Math.abs(currentScale - 1) < 1e-4 && currentUnitSystem === "original") {
         span.textContent = origText;
         span.classList.remove("is-approx");
-        span.removeAttribute("title");
       } else {
         const minQty = Number.parseFloat(span.getAttribute("data-min") ?? "0");
         const maxAttr = span.getAttribute("data-max");
@@ -245,13 +314,7 @@ function setupRecipeKitchenControls(locale: Locale): void {
           });
           span.textContent = formatted.text;
           span.classList.toggle("is-approx", formatted.approximate);
-          if (formatted.approximate) {
-            span.setAttribute("title", strings.convertedFromTooltip(origText));
-          } else {
-            span.removeAttribute("title");
-          }
 
-          // Toggle sibling .ing-alt parenthetical manual conversion if present
           const parentLi = span.closest("li");
           if (parentLi !== null) {
             const altSpans = parentLi.querySelectorAll<HTMLElement>("span.ing-alt");
@@ -273,7 +336,6 @@ function setupRecipeKitchenControls(locale: Locale): void {
       }
     }
 
-    // Update oven temperatures
     const tempSpans = recipeBody.querySelectorAll<HTMLElement>("span.temp-val");
     for (const span of tempSpans) {
       const orig = span.getAttribute("data-orig") ?? span.textContent ?? "";
@@ -338,6 +400,11 @@ function setupRecipeKitchenControls(locale: Locale): void {
   applyKitchenState(false);
 }
 
+/**
+ * Progressive-enhancement checklists using genuine native `<input type="checkbox">` inside `<li>`
+ * so `<ul>`/`<ol>` keep valid `listitem` children, Space toggles natively, forced-colors renders
+ * native system checkboxes, and inline `<a href>` links inside steps still navigate normally.
+ */
 function setupChecklists(): void {
   const recipeBody = document.getElementById("recipe-content");
   if (recipeBody === null) {
@@ -376,41 +443,53 @@ function setupChecklists(): void {
     }
   };
 
-  const items = recipeBody.querySelectorAll<HTMLLIElement>("ul > li, ol > li");
+  const items = recipeBody.querySelectorAll<HTMLLIElement>(
+    ".ingredient-list > li, .instruction-list > li",
+  );
+
   items.forEach((li, index) => {
-    // Skip nested parent li elements to avoid double-toggling parent + child
     if (li.querySelector("ul, ol") !== null) {
       return;
     }
     li.classList.add("checkable-item");
-    li.setAttribute("tabindex", "0");
-    li.setAttribute("role", "checkbox");
-    const isChecked = checkedIndices.has(index);
-    li.classList.toggle("is-checked", isChecked);
-    li.setAttribute("aria-checked", isChecked ? "true" : "false");
 
-    const toggle = (event: Event): void => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("a") !== null && target?.closest("a") !== undefined) {
-        return;
-      }
-      const next = !checkedIndices.has(index);
-      if (next) {
+    const labelId = `recipe-item-text-${index}`;
+    const textSpan = document.createElement("span");
+    textSpan.id = labelId;
+    textSpan.className = "step-text";
+    while (li.firstChild !== null) {
+      textSpan.appendChild(li.firstChild);
+    }
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "step-checkbox";
+    checkbox.setAttribute("aria-labelledby", labelId);
+
+    const isChecked = checkedIndices.has(index);
+    checkbox.checked = isChecked;
+    li.classList.toggle("is-checked", isChecked);
+
+    li.appendChild(checkbox);
+    li.appendChild(textSpan);
+
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) {
         checkedIndices.add(index);
       } else {
         checkedIndices.delete(index);
       }
-      li.classList.toggle("is-checked", next);
-      li.setAttribute("aria-checked", next ? "true" : "false");
+      li.classList.toggle("is-checked", checkbox.checked);
       persistChecks();
-    };
+    });
 
-    li.addEventListener("click", toggle);
-    li.addEventListener("keydown", (event: KeyboardEvent) => {
-      if (event.key === " " || event.key === "Enter") {
-        event.preventDefault();
-        toggle(event);
+    // Allow tapping anywhere on the row (except links or the checkbox itself) to toggle
+    li.addEventListener("click", (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target === checkbox || target?.closest("a, input, button") !== null) {
+        return;
       }
+      checkbox.click();
     });
   });
 
@@ -420,14 +499,17 @@ function setupChecklists(): void {
       checkedIndices.clear();
       for (const li of recipeBody.querySelectorAll<HTMLLIElement>(".checkable-item")) {
         li.classList.remove("is-checked");
-        li.setAttribute("aria-checked", "false");
+        const cb = li.querySelector<HTMLInputElement>("input.step-checkbox");
+        if (cb !== null) {
+          cb.checked = false;
+        }
       }
       persistChecks();
     });
   }
 }
 
-function setupWakeLock(locale: Locale): void {
+function setupWakeLock(): void {
   const wakeBtn = document.getElementById("wake-lock-btn");
   if (wakeBtn === null) {
     return;
@@ -439,17 +521,13 @@ function setupWakeLock(locale: Locale): void {
     return;
   }
 
-  const strings = UI_STRINGS[locale];
   let sentinel: WakeLockSentinelLike | undefined;
   let wanted = false;
 
+  // Keep visible button label constant; aria-pressed communicates toggle state (frontend-a11y)
   const updateUi = (active: boolean): void => {
     wakeBtn.setAttribute("aria-pressed", active ? "true" : "false");
     wakeBtn.classList.toggle("is-active", active);
-    const labelEl = wakeBtn.querySelector(".wake-label");
-    if (labelEl !== null) {
-      labelEl.textContent = active ? strings.wakeLockActive : strings.wakeLockLabel;
-    }
   };
 
   const acquire = async (): Promise<void> => {
@@ -522,28 +600,24 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
     return;
   }
 
-  // Keyboard shortcut `/` to focus search
+  // Modifier shortcut Ctrl+K / Cmd+K (satisfies WCAG 2.1.4 by requiring a non-printing modifier key)
   document.addEventListener("keydown", (event: KeyboardEvent) => {
-    if (
-      event.key === "/" &&
-      document.activeElement !== searchInput &&
-      !(document.activeElement instanceof HTMLInputElement) &&
-      !(document.activeElement instanceof HTMLTextAreaElement)
-    ) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       searchInput.focus();
     } else if (event.key === "Escape" && document.activeElement === searchInput) {
       searchInput.value = "";
       searchInput.dispatchEvent(new Event("input"));
-      searchInput.blur();
     }
   });
 
-  // If we are on a recipe detail page rather than the catalog grid, submitting/typing navigates or shows dropdown
   if (grid === null) {
     const dropdown = document.getElementById("nav-search-results");
     searchInput.addEventListener("input", async () => {
       const q = normalizeSearchText(searchInput.value.trim());
+      if (clearBtn !== null) {
+        clearBtn.hidden = searchInput.value === "";
+      }
       if (dropdown === null) {
         return;
       }
@@ -575,6 +649,17 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
       dropdown.hidden = false;
     });
 
+    if (clearBtn !== null) {
+      clearBtn.addEventListener("click", () => {
+        searchInput.value = "";
+        clearBtn.hidden = true;
+        if (dropdown !== null) {
+          dropdown.hidden = true;
+        }
+        searchInput.focus();
+      });
+    }
+
     document.addEventListener("click", (e: MouseEvent) => {
       if (
         dropdown !== null &&
@@ -590,7 +675,6 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
     return;
   }
 
-  // On catalog / tag page: instant in-place card filtering!
   const cards = Array.from(grid.querySelectorAll<HTMLElement>("[data-recipe-card]"));
   let activeTag = grid.getAttribute("data-initial-tag") ?? "all";
   let corpusMap: Map<string, string> | undefined;
@@ -645,11 +729,14 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
       const chipTag = chip.getAttribute("data-filter-tag") ?? "all";
       const isSelected = chipTag === activeTag;
       chip.classList.toggle("is-active", isSelected);
-      chip.setAttribute("aria-current", isSelected ? "true" : "false");
+      if (isSelected) {
+        chip.setAttribute("aria-current", "page");
+      } else {
+        chip.removeAttribute("aria-current");
+      }
     }
   };
 
-  // Support `?query=...` URL param
   const urlParams = new URLSearchParams(window.location.search);
   const initialQuery = urlParams.get("query") ?? urlParams.get("q");
   if (initialQuery !== null && initialQuery.trim() !== "") {
@@ -694,19 +781,18 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
 
 async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
   const shellMount = document.getElementById("offline-shell-mount");
-  const initialLocale = getPageLocale();
+  const locale = getPageLocale();
   if (shellMount === null) {
-    return initialLocale;
+    return locale;
   }
 
-  const locale = initialLocale;
   const strings = UI_STRINGS[locale];
   document.documentElement.lang = strings.htmlLang;
   document.documentElement.setAttribute("data-locale", locale);
 
   const bundle = await loadOfflineBundle();
   if (bundle === undefined) {
-    shellMount.innerHTML = `<p class="empty-state">${escapeHtml(strings.noSearchResults)}</p>`;
+    shellMount.innerHTML = `<h1>${escapeHtml(strings.siteTitle)}</h1><p class="empty-state">${escapeHtml(strings.noSearchResults)}</p>`;
     return locale;
   }
 
@@ -720,7 +806,7 @@ async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
       bundle.recipes.find((r) => r.slug === slug);
 
     if (entry === undefined) {
-      shellMount.innerHTML = `<div class="container"><p class="empty-state">${escapeHtml(strings.noSearchResults)}</p><p><a href="${escapeHtml(homeUrl(locale))}">${escapeHtml(strings.backToAllRecipes)}</a></p></div>`;
+      shellMount.innerHTML = `<div class="container"><h1>${escapeHtml(strings.siteTitle)}</h1><p class="empty-state">${escapeHtml(strings.noSearchResults)}</p><p><a href="${escapeHtml(homeUrl(locale))}">${escapeHtml(strings.backToAllRecipes)}</a></p></div>`;
       return locale;
     }
 
@@ -734,9 +820,9 @@ async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
 
     const provenanceBanner =
       entry.translationStatus === "auto" && entry.translatedFrom !== undefined
-        ? `<div class="translation-banner"><span>${escapeHtml(strings.autoTranslatedNotice(strings.languageNames[entry.translatedFrom]))}</span> <a href="${escapeHtml(entry.editUrl)}" target="_blank" rel="noopener">${escapeHtml(strings.improveTranslation)}</a></div>`
+        ? `<div class="translation-banner"><span>${escapeHtml(strings.autoTranslatedNotice(strings.languageNames[entry.translatedFrom]))}</span> <a href="${escapeHtml(entry.editUrl)}" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">${escapeHtml(strings.improveTranslation)}</a></div>`
         : entry.translationStatus === "fallback" && entry.translatedFrom !== undefined
-          ? `<div class="translation-banner"><span>${escapeHtml(strings.fallbackLanguageNotice(strings.languageNames[entry.translatedFrom]))}</span> <a href="${escapeHtml(entry.editUrl)}" target="_blank" rel="noopener">${escapeHtml(strings.improveTranslation)}</a></div>`
+          ? `<div class="translation-banner"><span>${escapeHtml(strings.fallbackLanguageNotice(strings.languageNames[entry.translatedFrom]))}</span> <a href="${escapeHtml(entry.editUrl)}" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">${escapeHtml(strings.improveTranslation)}</a></div>`
           : "";
 
     shellMount.innerHTML = `
@@ -750,10 +836,10 @@ async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
           </div>
           ${provenanceBanner}
         </header>
-        <section id="kitchen-toolbar" class="kitchen-toolbar" ${entry.servings !== undefined ? `data-base-servings="${entry.servings}"` : ""}>
+        <div id="kitchen-toolbar" class="kitchen-toolbar" role="region" aria-label="${escapeHtml(strings.kitchenControlsLabel)}"${entry.servings !== undefined ? ` data-base-servings="${entry.servings}"` : ""}>
           <div class="toolbar-group">
-            <span class="toolbar-label">${escapeHtml(strings.scaleLabel)}</span>
-            <div class="segmented-control" role="group" aria-label="${escapeHtml(strings.scaleLabel)}">
+            <span class="toolbar-label" id="scale-group-label">${escapeHtml(strings.scaleLabel)}</span>
+            <div class="segmented-control" role="group" aria-labelledby="scale-group-label">
               <button type="button" data-scale="0.5" aria-pressed="false">½×</button>
               <button type="button" data-scale="1" class="is-active" aria-pressed="true">1×</button>
               <button type="button" data-scale="2" aria-pressed="false">2×</button>
@@ -761,27 +847,27 @@ async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
             </div>
           </div>
           <div class="toolbar-group">
-            <span class="toolbar-label">${escapeHtml(strings.unitsLabel)}</span>
-            <div class="segmented-control" role="group" aria-label="${escapeHtml(strings.unitsLabel)}">
+            <span class="toolbar-label" id="units-group-label">${escapeHtml(strings.unitsLabel)}</span>
+            <div class="segmented-control" role="group" aria-labelledby="units-group-label">
               <button type="button" data-unit-system="original" class="is-active" aria-pressed="true">${escapeHtml(strings.unitOriginal)}</button>
               <button type="button" data-unit-system="us" aria-pressed="false">${escapeHtml(strings.unitUs)}</button>
               <button type="button" data-unit-system="metric" aria-pressed="false">${escapeHtml(strings.unitMetric)}</button>
             </div>
           </div>
           <div class="toolbar-group">
-            <span class="toolbar-label">${escapeHtml(strings.tempLabel)}</span>
-            <div class="segmented-control" role="group" aria-label="${escapeHtml(strings.tempLabel)}">
+            <span class="toolbar-label" id="temp-group-label">${escapeHtml(strings.tempLabel)}</span>
+            <div class="segmented-control" role="group" aria-labelledby="temp-group-label">
               <button type="button" data-temp-unit="original" class="is-active" aria-pressed="true">${escapeHtml(strings.tempOriginal)}</button>
               <button type="button" data-temp-unit="F" aria-pressed="false">°F</button>
               <button type="button" data-temp-unit="C" aria-pressed="false">°C</button>
             </div>
           </div>
           <div class="toolbar-actions">
-            <button type="button" id="wake-lock-btn" class="action-chip" aria-pressed="false"><span class="wake-label">${escapeHtml(strings.wakeLockLabel)}</span></button>
+            <button type="button" id="wake-lock-btn" class="action-chip" aria-pressed="false">${escapeHtml(strings.wakeLockLabel)}</button>
             <button type="button" id="reset-checks-btn" class="action-chip" hidden>${escapeHtml(strings.resetChecks)}</button>
           </div>
           <div id="kitchen-live-status" class="sr-only" aria-live="polite"></div>
-        </section>
+        </div>
         <div id="recipe-content" class="recipe-body" data-recipe-slug="${escapeHtml(entry.slug)}">
           ${entry.htmlBody}
         </div>
@@ -790,7 +876,6 @@ async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
     return locale;
   }
 
-  // Offline catalog / tag fallback view
   const tagMatch = /^(?:\/(?:de|pt-br))?\/tags\/([^/]+)\/?$/i.exec(path);
   const initialTag = tagMatch?.[1] ?? "all";
   const localeRecipes = bundle.recipes.filter((r) => r.locale === locale);
@@ -812,10 +897,10 @@ async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
     .join("");
 
   shellMount.innerHTML = `
-    <section class="catalog-section container">
+    <section class="catalog-section container" aria-labelledby="catalog-heading">
       <div class="catalog-header">
-        <h1>${escapeHtml(strings.siteTitle)}</h1>
-        <span id="catalog-recipe-count" class="count-pill">${escapeHtml(strings.recipesCount(localeRecipes.length))}</span>
+        <h1 id="catalog-heading">${escapeHtml(strings.siteTitle)}</h1>
+        <span id="catalog-recipe-count" class="count-pill" aria-live="polite">${escapeHtml(strings.recipesCount(localeRecipes.length))}</span>
       </div>
       <div id="recipe-card-grid" class="recipe-grid" data-initial-tag="${escapeHtml(initialTag)}">
         ${cardsHtml}
@@ -830,11 +915,12 @@ async function init(): Promise<void> {
   registerServiceWorker();
   setupOfflineBanner();
   const locale = await hydrateOfflineShellIfNeeded();
+  setupThemeSelector(locale);
   setupLanguageMemory();
   setupShareAndPrint(locale);
   setupRecipeKitchenControls(locale);
   setupChecklists();
-  setupWakeLock(locale);
+  setupWakeLock();
   setupCatalogSearchAndFilters(locale);
 }
 
