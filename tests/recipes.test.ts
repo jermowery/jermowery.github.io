@@ -71,12 +71,40 @@ describe("migrated recipe catalog & full static build", () => {
     expect(existsSync(cardPngPath)).toBe(true);
     expect(Bun.file(cardPngPath).size).toBeLessThan(160_000);
 
-    // Verify PWA files & offline bundle covering all 3 locales (recipeCount * 3 entries)
+    // Verify PWA files, 404 page, 600w thumbnails, hashed assets, JSON-LD totalTime, & per-locale offline bundles
     expect(existsSync(join(distDir, "sw.js"))).toBe(true);
     expect(existsSync(join(distDir, "offline-shell.html"))).toBe(true);
+    expect(existsSync(join(distDir, "404.html"))).toBe(true);
+    expect(Bun.file(join(distDir, "icon_512.png")).size).toBeLessThan(100_000);
+
+    const homeHtml = readFileSync(join(distDir, "index.html"), "utf8");
+    expect(homeHtml).toMatch(/href="\/css\/style\.[a-f0-9]{10}\.css"/);
+    expect(homeHtml).toMatch(/src="\/js\/app\.[a-f0-9]{10}\.js"/);
+    expect(homeHtml).toContain("-thumb.webp 600w");
+    expect(homeHtml).toContain("--lqip: url(&#39;data:image/webp;base64,");
+
+    const lauraHtml = readFileSync(
+      join(distDir, "recipes", "banana_bread_laura", "index.html"),
+      "utf8",
+    );
+    expect(lauraHtml).toContain('"totalTime":"PT');
+    const lauraThumbPath = join(
+      distDir,
+      "recipes",
+      "banana_bread_laura",
+      "banana_bread_laura-thumb.webp",
+    );
+    expect(existsSync(lauraThumbPath)).toBe(true);
+    expect(Bun.file(lauraThumbPath).size).toBeLessThan(90_000);
+
     const offlineJson = JSON.parse(readFileSync(join(distDir, "recipes-offline.json"), "utf8")) as {
       recipes: unknown[];
     };
     expect(offlineJson.recipes.length).toBe(stats.recipeCount * 3);
+
+    const enOfflineJson = JSON.parse(
+      readFileSync(join(distDir, "recipes-offline.en.json"), "utf8"),
+    ) as { recipes: unknown[] };
+    expect(enOfflineJson.recipes.length).toBe(stats.recipeCount);
   }, 25_000);
 });

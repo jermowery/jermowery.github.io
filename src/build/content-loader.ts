@@ -7,7 +7,7 @@ import {
   type RecipeFrontmatter,
   type TranslationStatus,
 } from "../shared/types.ts";
-import { type ImageDimensions, readLocalImageDimensions } from "./image-dimensions.ts";
+import { type PreparedImageVariant, getOrCreateImageVariant } from "./image-dimensions.ts";
 import { renderRecipeMarkdown, resolveRecipeImageSrc } from "./markdown.ts";
 
 export interface LoadedLocaleRecipe {
@@ -23,7 +23,7 @@ export interface LoadedLocaleRecipe {
   readonly description: string;
   readonly heroImage?: string;
   readonly localHeroImagePath?: string;
-  readonly heroImageDimensions?: ImageDimensions;
+  readonly heroImageVariant?: PreparedImageVariant;
   readonly schemaIngredients: readonly string[];
   readonly schemaInstructions: readonly string[];
   readonly searchText: string;
@@ -35,6 +35,7 @@ export interface LoadedRecipeGroup {
   readonly slug: string;
   readonly folderPath: string;
   readonly colocatedImages: readonly string[];
+  readonly imageVariants: readonly PreparedImageVariant[];
   readonly byLocale: Readonly<Record<Locale, LoadedLocaleRecipe>>;
 }
 
@@ -276,6 +277,17 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
 
     const files = readdirSync(folderPath).sort((a, b) => a.localeCompare(b));
     const colocatedImages = files.filter((f) => /\.(?:webp|png|jpe?g)$/i.test(f));
+    const variantsByFile = new Map<string, PreparedImageVariant>();
+    for (const imgFile of colocatedImages) {
+      const v = getOrCreateImageVariant({
+        srcPath: join(folderPath, imgFile),
+        slug,
+        imgFileName: imgFile,
+      });
+      if (v !== undefined) {
+        variantsByFile.set(imgFile, v);
+      }
+    }
 
     const localeFileMap = new Map<Locale, string>();
     for (const file of files) {
@@ -352,14 +364,14 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
       const heroImage = rawHero !== undefined ? resolveRecipeImageSrc(slug, rawHero) : undefined;
 
       let localHeroImagePath: string | undefined;
+      let heroImageVariant: PreparedImageVariant | undefined;
       if (heroImage?.startsWith(`/recipes/${slug}/`)) {
         const imgFile = heroImage.slice(`/recipes/${slug}/`.length);
         if (colocatedImages.includes(imgFile)) {
           localHeroImagePath = join(folderPath, imgFile);
+          heroImageVariant = variantsByFile.get(imgFile);
         }
       }
-      const heroImageDimensions =
-        localHeroImagePath !== undefined ? readLocalImageDimensions(localHeroImagePath) : undefined;
 
       const description = buildSynthesizedDescription(
         targetLocale,
@@ -396,7 +408,7 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
         description,
         ...(heroImage !== undefined ? { heroImage } : {}),
         ...(localHeroImagePath !== undefined ? { localHeroImagePath } : {}),
-        ...(heroImageDimensions !== undefined ? { heroImageDimensions } : {}),
+        ...(heroImageVariant !== undefined ? { heroImageVariant } : {}),
         schemaIngredients: rendered.schemaIngredients,
         schemaInstructions: rendered.schemaInstructions,
         searchText,
@@ -413,6 +425,7 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
         slug,
         folderPath,
         colocatedImages,
+        imageVariants: [...variantsByFile.values()],
         byLocale: {
           en: enEntry,
           de: deEntry,

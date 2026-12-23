@@ -272,6 +272,49 @@ function setupRecipeKitchenControls(locale: Locale): void {
   let currentUnitSystem: UnitSystem = readStoredUnitSystem();
   let currentTempUnit: TempUnit = readStoredTempUnit();
 
+  // Read shareable query parameters (?scale=2&units=metric&temp=C) on initial load
+  const initialParams = new URLSearchParams(window.location.search);
+  const paramScale = initialParams.get("scale");
+  if (paramScale !== null) {
+    const parsedScale = Number.parseFloat(paramScale);
+    if (Number.isFinite(parsedScale) && parsedScale >= 0.1 && parsedScale <= 50) {
+      currentScale = parsedScale;
+    }
+  }
+  const paramUnits = initialParams.get("units");
+  if (paramUnits === "original" || paramUnits === "us" || paramUnits === "metric") {
+    currentUnitSystem = paramUnits;
+  }
+  const paramTemp = initialParams.get("temp");
+  if (paramTemp === "original" || paramTemp === "F" || paramTemp === "C") {
+    currentTempUnit = paramTemp;
+  }
+
+  const syncKitchenUrlParams = (): void => {
+    try {
+      const url = new URL(window.location.href);
+      if (Math.abs(currentScale - 1) >= 0.01) {
+        const rounded = Math.round(currentScale * 100) / 100;
+        url.searchParams.set("scale", String(rounded));
+      } else {
+        url.searchParams.delete("scale");
+      }
+      if (currentUnitSystem !== "original") {
+        url.searchParams.set("units", currentUnitSystem);
+      } else {
+        url.searchParams.delete("units");
+      }
+      if (currentTempUnit !== "original") {
+        url.searchParams.set("temp", currentTempUnit);
+      } else {
+        url.searchParams.delete("temp");
+      }
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // Ignore URL update errors
+    }
+  };
+
   const scaleButtons = toolbar.querySelectorAll<HTMLButtonElement>("button[data-scale]");
   const servingsInput = toolbar.querySelector<HTMLInputElement>("#servings-input");
   const unitButtons = toolbar.querySelectorAll<HTMLButtonElement>("button[data-unit-system]");
@@ -379,8 +422,11 @@ function setupRecipeKitchenControls(locale: Locale): void {
       }
     }
 
-    if (announce && liveStatus !== null) {
-      liveStatus.textContent = `${strings.scaleLabel}: ${currentScale}x, ${strings.unitsLabel}: ${currentUnitSystem}`;
+    if (announce) {
+      syncKitchenUrlParams();
+      if (liveStatus !== null) {
+        liveStatus.textContent = `${strings.scaleLabel}: ${currentScale}x, ${strings.unitsLabel}: ${currentUnitSystem}`;
+      }
     }
   };
 
@@ -598,20 +644,34 @@ function setupWakeLock(): void {
   });
 }
 
-let cachedOfflineBundle: OfflineRecipeBundle | undefined;
+const cachedBundlesByUrl = new Map<string, OfflineRecipeBundle>();
 
-async function loadOfflineBundle(): Promise<OfflineRecipeBundle | undefined> {
-  if (cachedOfflineBundle !== undefined) {
-    return cachedOfflineBundle;
+async function loadOfflineBundle(locale?: Locale): Promise<OfflineRecipeBundle | undefined> {
+  const targetUrl =
+    locale !== undefined
+      ? `/recipes-offline.${locale.toLowerCase()}.json`
+      : "/recipes-offline.json";
+  const cached =
+    cachedBundlesByUrl.get(targetUrl) ?? cachedBundlesByUrl.get("/recipes-offline.json");
+  if (cached !== undefined) {
+    return cached;
   }
   try {
-    const res = await fetch("/recipes-offline.json");
-    if (!res.ok) {
-      return undefined;
+    const res = await fetch(targetUrl);
+    if (res.ok) {
+      const data = (await res.json()) as OfflineRecipeBundle;
+      cachedBundlesByUrl.set(targetUrl, data);
+      return data;
     }
-    const data = (await res.json()) as OfflineRecipeBundle;
-    cachedOfflineBundle = data;
-    return data;
+    if (targetUrl !== "/recipes-offline.json") {
+      const fallbackRes = await fetch("/recipes-offline.json");
+      if (fallbackRes.ok) {
+        const data = (await fallbackRes.json()) as OfflineRecipeBundle;
+        cachedBundlesByUrl.set("/recipes-offline.json", data);
+        return data;
+      }
+    }
+    return undefined;
   } catch {
     return undefined;
   }
@@ -711,7 +771,7 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
     if (corpusMap !== undefined) {
       return;
     }
-    const bundle = await loadOfflineBundle();
+    const bundle = await loadOfflineBundle(locale);
     if (bundle !== undefined) {
       corpusMap = new Map();
       const loadedRecords: SearchableRecipeRecord[] = [];
@@ -1765,10 +1825,123 @@ function setupImagePlaceholders(): void {
   }
 }
 
+function computeDiceBigrams(value: string): Set<string> {
+  const clean = normalizeSearchText(value).replace(/[^a-z0-9]+/g, "");
+  const bigrams = new Set<string>();
+  for (let i = 0; i < clean.length - 1; i += 1) {
+    bigrams.add(clean.slice(i, i + 2));
+  }
+  return bigrams;
+}
+
+async function setupNotFoundRecovery(): Promise<void> {
+  const section = document.getElementById("not-found-section");
+  const suggestionsWrap = document.getElementById("not-found-suggestions");
+  const grid = document.getElementById("not-found-grid");
+  if (section === null || suggestionsWrap === null || grid === null) {
+    return;
+  }
+
+  const locale = getPageLocale();
+  const strings = UI_STRINGS[locale];
+
+  // Localize 404 copy when hit under /de/... or /pt-br/...
+  document.documentElement.lang = strings.htmlLang;
+  document.documentElement.setAttribute("data-locale", locale);
+  const headingEl = document.getElementById("not-found-heading");
+  const bodyEl = document.getElementById("not-found-body");
+  const homeLinkEl = document.getElementById("not-found-home-link");
+  const subHeadingEl = document.getElementById("not-found-suggestions-heading");
+  if (headingEl !== null) {
+    headingEl.textContent = strings.notFoundTitle;
+  }
+  if (bodyEl !== null) {
+    bodyEl.textContent = strings.notFoundBody;
+  }
+  if (homeLinkEl !== null) {
+    homeLinkEl.textContent = strings.backToAllRecipes;
+    homeLinkEl.setAttribute("href", homeUrl(locale));
+  }
+  if (subHeadingEl !== null) {
+    subHeadingEl.textContent = strings.notFoundSuggestionsHeading;
+  }
+
+  const bundle = await loadOfflineBundle(locale);
+  if (bundle === undefined) {
+    return;
+  }
+
+  const rawPath = decodeURIComponent(window.location.pathname)
+    .replace(/^\/(?:de|pt-br)(?=\/|$)/i, "")
+    .replace(/^\/recipes\/?/i, "")
+    .replace(/\/+$/g, "")
+    .replace(/\.html$/i, "");
+  const queryText = rawPath === "404" ? "" : rawPath;
+  const queryBigrams = computeDiceBigrams(queryText);
+  const queryTokens = normalizeSearchText(queryText)
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2);
+
+  const candidates = bundle.recipes.filter((r) => r.locale === locale);
+  const scored = candidates.map((r) => {
+    if (queryBigrams.size === 0 && queryTokens.length === 0) {
+      return { recipe: r, score: 0 };
+    }
+    const targetBigrams = computeDiceBigrams(`${r.slug} ${r.title}`);
+    let shared = 0;
+    for (const bg of queryBigrams) {
+      if (targetBigrams.has(bg)) {
+        shared += 1;
+      }
+    }
+    const dice =
+      queryBigrams.size + targetBigrams.size > 0
+        ? (2 * shared) / (queryBigrams.size + targetBigrams.size)
+        : 0;
+    const normTitleAndSlug = normalizeSearchText(`${r.slug} ${r.title}`);
+    let tokenBonus = 0;
+    for (const tok of queryTokens) {
+      if (normTitleAndSlug.includes(tok)) {
+        tokenBonus += 0.35;
+      }
+    }
+    return { recipe: r, score: dice + tokenBonus };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.recipe.title.localeCompare(b.recipe.title));
+  const picks = scored.slice(0, 4).map((s) => s.recipe);
+  if (picks.length === 0) {
+    return;
+  }
+
+  grid.innerHTML = picks
+    .map((r) => {
+      const primaryCat = r.tags[0] ?? "recipe";
+      const mediaHtml =
+        r.heroImage !== undefined
+          ? `<div class="card-media img-placeholder"><img src="${escapeHtml(r.heroImage)}" alt="" width="600" height="375" loading="lazy" decoding="async" /></div>`
+          : `<div class="card-typographic-banner" aria-hidden="true"><span class="banner-category">${escapeHtml(primaryCat)}</span><span class="banner-ornament">✦</span></div>`;
+      return `<article class="recipe-card">
+        <a class="recipe-card-link" href="${escapeHtml(r.url)}">
+          ${mediaHtml}
+          <div class="recipe-card-body">
+            <h3>${escapeHtml(r.title)}</h3>
+            ${r.author !== undefined ? `<p class="card-author">${escapeHtml(strings.byAuthor(r.author))}</p>` : ""}
+            <p class="card-desc">${escapeHtml(r.description)}</p>
+          </div>
+        </a>
+      </article>`;
+    })
+    .join("");
+  suggestionsWrap.hidden = false;
+  setupImagePlaceholders();
+}
+
 async function init(): Promise<void> {
   registerServiceWorker();
   setupOfflineBanner();
   const locale = await hydrateOfflineShellIfNeeded();
+  await setupNotFoundRecovery();
   setupImagePlaceholders();
   setupThemeSelector(locale);
   setupLanguageMemory();

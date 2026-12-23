@@ -52,6 +52,13 @@ beforeAll(async () => {
         candidate = join(candidate, "index.html");
       }
       if (!existsSync(candidate) || statSync(candidate).isDirectory()) {
+        const custom404 = join(distDir, "404.html");
+        if (existsSync(custom404)) {
+          return new Response(Bun.file(custom404), {
+            status: 404,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          });
+        }
         return new Response("Not Found", { status: 404 });
       }
       return new Response(Bun.file(candidate));
@@ -615,6 +622,27 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     await page.locator('button[data-timer-action="dismiss"]').click();
     expect(await page.locator("#kitchen-timers-dock").isHidden()).toBe(true);
 
+    // 4. Shareable URL query parameters (?scale=2&units=metric) restore state on load and update on button click
+    await page.goto(`${baseUrl}/recipes/waffles/?scale=2&units=metric`, {
+      waitUntil: "domcontentloaded",
+    });
+    expect(await page.locator('button[data-scale="2"]').getAttribute("aria-pressed")).toBe("true");
+    expect(
+      await page.locator('button[data-unit-system="metric"]').getAttribute("aria-pressed"),
+    ).toBe("true");
+    await page.click('button[data-scale="3"]');
+    expect(page.url()).toContain("scale=3");
+    expect(page.url()).toContain("units=metric");
+
+    // 5. Custom 404 page recovers mistyped recipe slugs with fuzzy suggestions and passes axe-core
+    await page.goto(`${baseUrl}/recipes/bananabread/`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#not-found-suggestions:not([hidden]) article.recipe-card");
+    const suggestedTitles = (await page.locator("#not-found-grid").textContent()) ?? "";
+    expect(suggestedTitles.toLowerCase()).toContain("banana");
+    expect(
+      formatViolations("/recipes/bananabread/ (404)", "fuzzy-recovery", await runAxeOnPage(page)),
+    ).toBe("");
+
     await context.close();
-  }, 25_000);
+  }, 30_000);
 });

@@ -3,8 +3,10 @@ import { dirname, join, resolve } from "node:path";
 import { loadAllRecipes } from "../src/build/content-loader.ts";
 import { generateSocialPreviewImage } from "../src/build/social-cards.ts";
 import {
+  type AssetManifestPaths,
   type TagCountItem,
   renderCatalogPage,
+  renderNotFoundPage,
   renderOfflineShellPage,
   renderRecipeDetailPage,
   renderRobotsTxt,
@@ -81,10 +83,42 @@ export async function buildSite(
   // 1. Copy all static root files verbatim (CNAME, .well-known/assetlinks.json, icons, css, manifest)
   cpSync(staticRoot, distDir, { recursive: true });
 
-  // 2. Load and parse all recipe groups across en, de, pt-BR
+  // 2. Bundle browser TypeScript & emit content-hashed CSS/JS assets (keeping unhashed copies for zero-404 rollout)
+  const clientBuild = await Bun.build({
+    entrypoints: [join(projectRoot, "src", "client", "app.ts")],
+    outdir: join(distDir, "js"),
+    target: "browser",
+    format: "esm",
+    minify: true,
+  });
+  if (!clientBuild.success) {
+    throw new Error(`Client bundle failed: ${JSON.stringify(clientBuild.logs)}`);
+  }
+
+  const rawCssText = await Bun.file(join(distDir, "css", "style.css")).text();
+  const rawJsText = await Bun.file(join(distDir, "js", "app.js")).text();
+
+  const cssHasher = new Bun.CryptoHasher("sha256");
+  cssHasher.update(rawCssText);
+  const cssHash = cssHasher.digest("hex").slice(0, 10);
+  const hashedCssRel = `/css/style.${cssHash}.css`;
+  writeFileSync(join(distDir, "css", `style.${cssHash}.css`), rawCssText, "utf8");
+
+  const jsHasher = new Bun.CryptoHasher("sha256");
+  jsHasher.update(rawJsText);
+  const jsHash = jsHasher.digest("hex").slice(0, 10);
+  const hashedJsRel = `/js/app.${jsHash}.js`;
+  writeFileSync(join(distDir, "js", `app.${jsHash}.js`), rawJsText, "utf8");
+
+  const assets: AssetManifestPaths = {
+    cssPath: hashedCssRel,
+    jsPath: hashedJsRel,
+  };
+
+  // 3. Load and parse all recipe groups across en, de, pt-BR (generates cached 600w thumbnails & 24px LQIPs)
   const groups = loadAllRecipes(recipesRoot);
 
-  // 3. Copy co-located recipe images to dist/recipes/<slug>/<image>
+  // 4. Copy co-located recipe images + generated 600w `-thumb.webp` variants to dist/recipes/<slug>/
   for (const group of groups) {
     if (group.colocatedImages.length === 0) {
       continue;
@@ -93,6 +127,15 @@ export async function buildSite(
     mkdirSync(targetMediaDir, { recursive: true });
     for (const imgFile of group.colocatedImages) {
       copyFileSync(join(group.folderPath, imgFile), join(targetMediaDir, imgFile));
+    }
+    for (const variant of group.imageVariants) {
+      if (
+        variant.thumbCachedPath !== undefined &&
+        variant.thumbFileName !== undefined &&
+        existsSync(variant.thumbCachedPath)
+      ) {
+        copyFileSync(variant.thumbCachedPath, join(targetMediaDir, variant.thumbFileName));
+      }
     }
   }
 
@@ -116,6 +159,7 @@ export async function buildSite(
         group,
         locale,
         ogImagePath,
+        assets,
       });
       writePageFile(distDir, recipe.url, detailHtml);
       htmlPagesWritten += 1;
@@ -180,6 +224,7 @@ export async function buildSite(
       activeTagSlug: "all",
       canonicalPath: homeUrl(locale),
       alternatePaths: homeAlternates,
+      assets,
     });
     writePageFile(distDir, homeUrl(locale), homeHtml);
     htmlPagesWritten += 1;
@@ -204,61 +249,72 @@ export async function buildSite(
         activeTagDisplay: tagItem.tag,
         canonicalPath: tagUrl(tagItem.slug, locale),
         alternatePaths: tagAlternates,
+        assets,
       });
       writePageFile(distDir, tagUrl(tagItem.slug, locale), tagHtml);
       htmlPagesWritten += 1;
     }
   }
 
-  // 6. Write /offline-shell.html, /sitemap.xml, /feed.xml, /robots.txt
-  writePageFile(distDir, "/offline-shell.html", renderOfflineShellPage());
-  htmlPagesWritten += 1;
+  // 6. Write /offline-shell.html, /404.html, /sitemap.xml, /feed.xml, /robots.txt
+  writePageFile(distDir, "/offline-shell.html", renderOfflineShellPage(assets));
+  writePageFile(distDir, "/404.html", renderNotFoundPage(assets));
+  htmlPagesWritten += 2;
 
   writeFileSync(join(distDir, "sitemap.xml"), renderSitemapXml(groups), "utf8");
   writeFileSync(join(distDir, "feed.xml"), renderRssFeedXml(groups), "utf8");
   writeFileSync(join(distDir, "robots.txt"), renderRobotsTxt(), "utf8");
 
-  // 7. Bundle browser TypeScript (`src/client/app.ts` -> `dist/js/app.js`)
-  const clientBuild = await Bun.build({
-    entrypoints: [join(projectRoot, "src", "client", "app.ts")],
-    outdir: join(distDir, "js"),
-    target: "browser",
-    format: "esm",
-    minify: true,
-  });
-  if (!clientBuild.success) {
-    throw new Error(`Client bundle failed: ${JSON.stringify(clientBuild.logs)}`);
-  }
-
-  // 8. Compute deterministic buildHash and emit `/recipes-offline.json`
+  // 7. Compute deterministic buildHash and emit per-locale + full `/recipes-offline.json` bundles
   const hasher = new Bun.CryptoHasher("sha256");
   for (const entry of offlineEntries) {
     hasher.update(`${entry.locale}:${entry.slug}:${entry.title}:${entry.htmlBody.length};`);
   }
-  hasher.update(await Bun.file(join(distDir, "js", "app.js")).text());
-  hasher.update(await Bun.file(join(distDir, "css", "style.css")).text());
+  hasher.update(rawJsText);
+  hasher.update(rawCssText);
   const buildHash = hasher.digest("hex").slice(0, 12);
 
+  const generatedAt = new Date().toISOString();
   const offlineBundle: OfflineRecipeBundle = {
     buildHash,
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     recipes: offlineEntries,
   };
   writeFileSync(join(distDir, "recipes-offline.json"), JSON.stringify(offlineBundle), "utf8");
 
-  // 9. Compile strict TypeScript Service Worker (`src/sw/sw.ts` -> `dist/sw.js`)
+  for (const loc of LOCALES) {
+    const locBundle: OfflineRecipeBundle = {
+      buildHash,
+      generatedAt,
+      recipes: offlineEntries.filter((e) => e.locale === loc),
+    };
+    writeFileSync(
+      join(distDir, `recipes-offline.${loc.toLowerCase()}.json`),
+      JSON.stringify(locBundle),
+      "utf8",
+    );
+  }
+
+  // 8. Compile strict TypeScript Service Worker (`src/sw/sw.ts` -> `dist/sw.js`)
   const precacheUrls: readonly string[] = [
     "/",
     "/de/",
     "/pt-br/",
     "/offline-shell.html",
-    "/recipes-offline.json",
-    "/css/style.css",
-    "/js/app.js",
+    "/404.html",
+    assets.cssPath,
+    assets.jsPath,
     "/manifest.webmanifest",
     "/favicon.ico",
     "/icon_192.png",
     "/maskable_icon_192.png",
+  ];
+
+  const warmUrls: readonly string[] = [
+    "/recipes-offline.en.json",
+    "/recipes-offline.de.json",
+    "/recipes-offline.pt-br.json",
+    "/recipes-offline.json",
   ];
 
   const swBuild = await Bun.build({
@@ -270,6 +326,7 @@ export async function buildSite(
     define: {
       __SW_CACHE_NAME__: JSON.stringify(`mowery-recipes-${buildHash}`),
       __SW_PRECACHE_URLS__: JSON.stringify(precacheUrls),
+      __SW_WARM_URLS__: JSON.stringify(warmUrls),
     },
   });
   if (!swBuild.success) {

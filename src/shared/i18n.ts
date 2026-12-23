@@ -57,6 +57,9 @@ export interface UiStrings {
   readonly improveTranslation: string;
   readonly offlineNotice: string;
   readonly backToAllRecipes: string;
+  readonly notFoundTitle: string;
+  readonly notFoundBody: string;
+  readonly notFoundSuggestionsHeading: string;
   readonly languageNames: Readonly<Record<Locale, string>>;
 }
 
@@ -137,6 +140,10 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     improveTranslation: "Improve translation on GitHub",
     offlineNotice: "Offline mode — showing saved cookbook copy",
     backToAllRecipes: "All recipes",
+    notFoundTitle: "Page not found",
+    notFoundBody:
+      "We couldn't find a recipe at that address. Search above or check the closest matches below.",
+    notFoundSuggestionsHeading: "Closest matching recipes",
     languageNames: LANGUAGE_NAMES_EN,
   },
   de: {
@@ -197,6 +204,10 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     improveTranslation: "Übersetzung auf GitHub verbessern",
     offlineNotice: "Offline-Modus — gespeicherte Kopie",
     backToAllRecipes: "Alle Rezepte",
+    notFoundTitle: "Seite nicht gefunden",
+    notFoundBody:
+      "Unter dieser Adresse wurde kein Rezept gefunden. Nutze die Suche oben oder schau dir ähnliche Rezepte unten an.",
+    notFoundSuggestionsHeading: "Ähnliche Rezepte",
     languageNames: LANGUAGE_NAMES_DE,
   },
   "pt-BR": {
@@ -257,6 +268,10 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     improveTranslation: "Melhorar tradução no GitHub",
     offlineNotice: "Modo offline — exibindo cópia salva",
     backToAllRecipes: "Todas as receitas",
+    notFoundTitle: "Página não encontrada",
+    notFoundBody:
+      "Não encontramos nenhuma receita neste endereço. Use a busca acima ou veja receitas parecidas abaixo.",
+    notFoundSuggestionsHeading: "Receitas parecidas",
     languageNames: LANGUAGE_NAMES_PT,
   },
 };

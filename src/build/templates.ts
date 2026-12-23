@@ -50,6 +50,51 @@ export function splitRecipeHtmlColumns(htmlBody: string): string {
   </div>`;
 }
 
+export interface AssetManifestPaths {
+  readonly cssPath: string;
+  readonly jsPath: string;
+}
+
+function estimateIsoTotalTime(instructions: readonly string[]): string | undefined {
+  const regex =
+    /\b(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|—|to|bis|a)\s*(\d+(?:[.,]\d+)?))?\s*(hours?|hrs?|stunden?|std\.?|horas?|minutes?|mins?|min\.?|minuten?|minutos?)\b/giu;
+  let totalMinutes = 0;
+
+  for (const step of instructions) {
+    for (const match of step.matchAll(regex)) {
+      const first = Number.parseFloat((match[1] ?? "").replace(",", "."));
+      const second =
+        match[2] !== undefined ? Number.parseFloat(match[2].replace(",", ".")) : undefined;
+      const unitRaw = (match[3] ?? "").toLowerCase();
+      if (!Number.isFinite(first) || first <= 0) {
+        continue;
+      }
+      const avg =
+        second !== undefined && Number.isFinite(second) && second >= first
+          ? (first + second) / 2
+          : first;
+      const mins = /^(?:h|std)/i.test(unitRaw) ? avg * 60 : avg;
+      if (mins > 0 && mins <= 720) {
+        totalMinutes += mins;
+      }
+    }
+  }
+
+  const rounded = Math.round(totalMinutes);
+  if (rounded < 1 || rounded > 1440) {
+    return undefined;
+  }
+  const hrs = Math.floor(rounded / 60);
+  const remMins = rounded % 60;
+  if (hrs > 0 && remMins > 0) {
+    return `PT${hrs}H${remMins}M`;
+  }
+  if (hrs > 0) {
+    return `PT${hrs}H`;
+  }
+  return `PT${remMins}M`;
+}
+
 export function buildRecipeSchemaJsonLd(recipe: LoadedLocaleRecipe, ogImageUrl: string): string {
   const images: string[] = [];
   if (recipe.heroImage !== undefined) {
@@ -97,6 +142,10 @@ export function buildRecipeSchemaJsonLd(recipe: LoadedLocaleRecipe, ogImageUrl: 
       position: idx + 1,
       text: stepText,
     }));
+    const isoTotalTime = estimateIsoTotalTime(recipe.schemaInstructions);
+    if (isoTotalTime !== undefined) {
+      schema["totalTime"] = isoTotalTime;
+    }
   }
 
   return JSON.stringify(schema).replaceAll("</script>", "<\\/script>");
@@ -114,11 +163,16 @@ interface PageShellOptions {
   readonly publishedDate?: string;
   readonly tags?: readonly string[];
   readonly jsonLd?: string;
+  readonly robotsMeta?: string;
+  readonly assets?: AssetManifestPaths;
   readonly bodyHtml: string;
 }
 
 export function renderPageShell(opts: PageShellOptions): string {
   const strings = UI_STRINGS[opts.locale];
+  const cssPath = opts.assets?.cssPath ?? "/css/style.css";
+  const jsPath = opts.assets?.jsPath ?? "/js/app.js";
+  const robotsContent = opts.robotsMeta ?? "index, follow";
   const canonicalUrl = `${SITE_ORIGIN}${opts.canonicalPath}`;
   const ogImageUrl = opts.ogImagePath.startsWith("http")
     ? opts.ogImagePath
@@ -166,7 +220,7 @@ export function renderPageShell(opts: PageShellOptions): string {
   <meta name="color-scheme" content="light dark" />
   <title>${escapeHtml(opts.pageTitle)}</title>
   <meta name="description" content="${escapeHtml(opts.description)}" />
-  <meta name="robots" content="index, follow" />
+  <meta name="robots" content="${escapeHtml(robotsContent)}" />
   <meta name="theme-color" content="#5e2ca5" />
   <script>
     (function () {
@@ -208,7 +262,8 @@ export function renderPageShell(opts: PageShellOptions): string {
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icon_192.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="${escapeHtml(cssPath)}" />
+  <link rel="modulepreload" href="${escapeHtml(jsPath)}" />
   <script type="speculationrules">
     {"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/feed.xml"}},{"not":{"href_matches":"/sitemap.xml"}}]},"eagerness":"moderate"}]}
   </script>
@@ -323,7 +378,7 @@ export function renderPageShell(opts: PageShellOptions): string {
       }
     })();
   </script>
-  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="${escapeHtml(jsPath)}"></script>
 </body>
 </html>
 `;
@@ -337,6 +392,7 @@ export function renderCatalogPage(options: {
   readonly activeTagDisplay?: string;
   readonly canonicalPath: string;
   readonly alternatePaths: Readonly<Record<Locale, string>>;
+  readonly assets?: AssetManifestPaths;
 }): string {
   const strings = UI_STRINGS[options.locale];
   const heading =
@@ -373,17 +429,30 @@ export function renderCatalogPage(options: {
           ? " hidden"
           : "";
       const primaryCategory = recipe.frontmatter.tags[0] ?? "recipe";
-      const dims = recipe.heroImageDimensions;
+      const variant = recipe.heroImageVariant;
+      const cardImgSrc = variant?.thumbUrl ?? recipe.heroImage;
       const dimAttrs =
-        dims !== undefined
-          ? ` width="${dims.width}" height="${dims.height}"`
-          : ' width="800" height="500"';
+        variant?.thumbWidth !== undefined && variant.thumbHeight !== undefined
+          ? ` width="${variant.thumbWidth}" height="${variant.thumbHeight}"`
+          : variant !== undefined
+            ? ` width="${variant.width}" height="${variant.height}"`
+            : ' width="600" height="375"';
+      const srcsetAttrs =
+        recipe.heroImage !== undefined &&
+        variant?.thumbUrl !== undefined &&
+        variant.thumbWidth !== undefined
+          ? ` srcset="${escapeHtml(variant.thumbUrl)} ${variant.thumbWidth}w, ${escapeHtml(recipe.heroImage)} ${variant.width}w" sizes="(max-width: 42rem) 92vw, (max-width: 68rem) 46vw, 360px"`
+          : "";
+      const lqipStyle =
+        variant?.lqipDataUri !== undefined
+          ? ` style="${escapeHtml(`--lqip: url('${variant.lqipDataUri}')`)}"`
+          : "";
       const loadAttrs =
         idx < 6 ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
       // Decorative alt="" on card thumbnail because <h2> inside the same <a> already names the link (avoids redundant double announcement)
       const mediaHtml =
-        recipe.heroImage !== undefined
-          ? `<div class="card-media img-placeholder"><img src="${escapeHtml(recipe.heroImage)}" alt=""${dimAttrs} ${loadAttrs} /></div>`
+        cardImgSrc !== undefined
+          ? `<div class="card-media img-placeholder"${lqipStyle}><img src="${escapeHtml(cardImgSrc)}" alt=""${dimAttrs}${srcsetAttrs} ${loadAttrs} /></div>`
           : `<div class="card-typographic-banner" aria-hidden="true"><span class="banner-category">${escapeHtml(primaryCategory)}</span><span class="banner-ornament">✦</span></div>`;
 
       const tagPills = recipe.frontmatter.tags
@@ -440,6 +509,7 @@ export function renderCatalogPage(options: {
     alternatePaths: options.alternatePaths,
     ogImagePath: "/og/home.jpg",
     ogType: "website",
+    ...(options.assets !== undefined ? { assets: options.assets } : {}),
     bodyHtml,
   });
 }
@@ -448,6 +518,7 @@ export function renderRecipeDetailPage(options: {
   readonly group: LoadedRecipeGroup;
   readonly locale: Locale;
   readonly ogImagePath: string;
+  readonly assets?: AssetManifestPaths;
 }): string {
   const { group, locale, ogImagePath } = options;
   const recipe = group.byLocale[locale];
@@ -489,14 +560,24 @@ export function renderRecipeDetailPage(options: {
 
   const heroAlreadyInline =
     recipe.heroImage !== undefined && recipe.htmlBody.includes(`src="${recipe.heroImage}"`);
-  const heroDims = recipe.heroImageDimensions;
+  const heroVariant = recipe.heroImageVariant;
   const heroDimAttrs =
-    heroDims !== undefined
-      ? ` width="${heroDims.width}" height="${heroDims.height}"`
+    heroVariant !== undefined
+      ? ` width="${heroVariant.width}" height="${heroVariant.height}"`
       : ' width="1200" height="750"';
+  const heroSrcsetAttrs =
+    recipe.heroImage !== undefined &&
+    heroVariant?.thumbUrl !== undefined &&
+    heroVariant.thumbWidth !== undefined
+      ? ` srcset="${escapeHtml(heroVariant.thumbUrl)} ${heroVariant.thumbWidth}w, ${escapeHtml(recipe.heroImage)} ${heroVariant.width}w" sizes="(max-width: 54rem) 94vw, 832px"`
+      : "";
+  const heroLqipStyle =
+    heroVariant?.lqipDataUri !== undefined
+      ? ` style="${escapeHtml(`--lqip: url('${heroVariant.lqipDataUri}')`)}"`
+      : "";
   const heroHtml =
     recipe.heroImage !== undefined && !heroAlreadyInline
-      ? `<div class="recipe-hero img-placeholder"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}"${heroDimAttrs} loading="eager" fetchpriority="high" decoding="async" /></div>`
+      ? `<div class="recipe-hero img-placeholder"${heroLqipStyle}><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}"${heroDimAttrs}${heroSrcsetAttrs} loading="eager" fetchpriority="high" decoding="async" /></div>`
       : "";
 
   const servingsStepperHtml =
@@ -589,11 +670,12 @@ export function renderRecipeDetailPage(options: {
     ...(recipe.frontmatter.date !== undefined ? { publishedDate: recipe.frontmatter.date } : {}),
     tags: recipe.frontmatter.tags,
     jsonLd,
+    ...(options.assets !== undefined ? { assets: options.assets } : {}),
     bodyHtml,
   });
 }
 
-export function renderOfflineShellPage(): string {
+export function renderOfflineShellPage(assets?: AssetManifestPaths): string {
   return renderPageShell({
     locale: "en",
     pageTitle: "mowery.dev Recipes",
@@ -602,7 +684,39 @@ export function renderOfflineShellPage(): string {
     alternatePaths: { en: "/", de: "/de/", "pt-BR": "/pt-br/" },
     ogImagePath: "/og/home.jpg",
     ogType: "website",
+    ...(assets !== undefined ? { assets } : {}),
     bodyHtml: `<div id="offline-shell-mount"><div class="container"><h1 class="sr-only">mowery.dev Recipes</h1><p>Loading saved recipe...</p></div></div>`,
+  });
+}
+
+export function renderNotFoundPage(assets?: AssetManifestPaths): string {
+  const strings = UI_STRINGS.en;
+  const bodyHtml = `
+    <section id="not-found-section" class="not-found-section container" aria-labelledby="not-found-heading">
+      <div class="not-found-card">
+        <h1 id="not-found-heading">${escapeHtml(strings.notFoundTitle)}</h1>
+        <p id="not-found-body" class="not-found-body">${escapeHtml(strings.notFoundBody)}</p>
+        <p class="not-found-actions">
+          <a id="not-found-home-link" class="btn-add-recipe" href="/">${escapeHtml(strings.backToAllRecipes)}</a>
+        </p>
+      </div>
+      <div id="not-found-suggestions" class="not-found-suggestions" hidden>
+        <h2 id="not-found-suggestions-heading">${escapeHtml(strings.notFoundSuggestionsHeading)}</h2>
+        <div id="not-found-grid" class="recipe-grid"></div>
+      </div>
+    </section>
+  `;
+  return renderPageShell({
+    locale: "en",
+    pageTitle: `${strings.notFoundTitle} | ${strings.siteTitle}`,
+    description: strings.siteTagline,
+    canonicalPath: "/404.html",
+    alternatePaths: { en: "/", de: "/de/", "pt-BR": "/pt-br/" },
+    ogImagePath: "/og/home.jpg",
+    ogType: "website",
+    robotsMeta: "noindex, follow",
+    ...(assets !== undefined ? { assets } : {}),
+    bodyHtml,
   });
 }
 

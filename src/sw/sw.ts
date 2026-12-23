@@ -2,11 +2,13 @@
 
 declare const __SW_CACHE_NAME__: string;
 declare const __SW_PRECACHE_URLS__: readonly string[];
+declare const __SW_WARM_URLS__: readonly string[];
 
 declare const self: ServiceWorkerGlobalScope;
 
 const CACHE_NAME: string = __SW_CACHE_NAME__;
 const PRECACHE_URLS: readonly string[] = __SW_PRECACHE_URLS__;
+const WARM_URLS: readonly string[] = __SW_WARM_URLS__;
 const NETWORK_TIMEOUT_MS = 2500;
 const IMAGE_CACHE_MAX_ENTRIES = 80;
 
@@ -68,6 +70,13 @@ self.addEventListener("install", (event: ExtendableEvent) => {
 self.addEventListener("activate", (event: ExtendableEvent) => {
   event.waitUntil(
     (async () => {
+      if (self.registration.navigationPreload !== undefined) {
+        try {
+          await self.registration.navigationPreload.enable();
+        } catch {
+          // Ignore environments where navigationPreload is restricted
+        }
+      }
       const keys = await caches.keys();
       await Promise.all(
         keys
@@ -75,6 +84,26 @@ self.addEventListener("activate", (event: ExtendableEvent) => {
           .map((key) => caches.delete(key)),
       );
       await self.clients.claim();
+
+      // Non-blocking background warm-up of per-locale and full offline recipe JSON bundles
+      void (async () => {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          await Promise.all(
+            WARM_URLS.map(async (u) => {
+              const existing = await cache.match(u);
+              if (existing === undefined) {
+                const res = await fetch(u);
+                if (res.ok) {
+                  await cache.put(u, res);
+                }
+              }
+            }),
+          );
+        } catch {
+          // Offline or transient network error during background warm-up
+        }
+      })();
     })(),
   );
 });
@@ -106,7 +135,18 @@ self.addEventListener("fetch", (event: FetchEvent) => {
         const cacheKey = normalizeCacheUrl(request.url);
 
         try {
-          const networkResponse = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
+          const preloadPromise = isHtmlNavigation
+            ? (
+                event as FetchEvent & {
+                  readonly preloadResponse?: Promise<Response | undefined>;
+                }
+              ).preloadResponse
+            : undefined;
+          const preloaded = preloadPromise !== undefined ? await preloadPromise : undefined;
+          const networkResponse =
+            preloaded !== undefined
+              ? preloaded
+              : await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
           if (networkResponse.ok) {
             await cache.put(cacheKey, networkResponse.clone());
           }

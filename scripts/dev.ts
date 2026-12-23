@@ -32,6 +32,13 @@ const server = Bun.serve({
     }
 
     if (!existsSync(candidate) || statSync(candidate).isDirectory()) {
+      const custom404 = join(distDir, "404.html");
+      if (existsSync(custom404)) {
+        return new Response(Bun.file(custom404), {
+          status: 404,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
       return new Response("Not Found", { status: 404 });
     }
 

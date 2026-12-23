@@ -84,7 +84,20 @@ html {
   background-color: var(--bg-page);
   color: var(--text-primary);
   scroll-padding-block-start: var(--sticky-scroll-offset);
+  scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+.card-desc,
+.recipe-body p,
+.recipe-body li {
+  text-wrap: pretty;
 }
 
 [id] {
@@ -196,7 +209,7 @@ a:hover {
   }
 }
 
-/* Warm Aspect-Ratio Image Placeholders (zero layout shift, smooth fade-in replace) */
+/* Warm Aspect-Ratio + Blur-Up LQIP Image Placeholders (zero layout shift, smooth fade-in replace) */
 .img-placeholder {
   position: relative;
   overflow: hidden;
@@ -210,8 +223,29 @@ a:hover {
   background-size: 220% 100%;
 }
 
+.img-placeholder::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--lqip, none);
+  background-size: cover;
+  background-position: center;
+  filter: blur(12px);
+  transform: scale(1.08);
+  pointer-events: none;
+}
+
 .img-placeholder.is-loaded {
   background-image: none;
+}
+
+.img-placeholder.is-loaded::before {
+  display: none;
+}
+
+.img-placeholder img {
+  position: relative;
+  z-index: 1;
 }
 
 html.js-ready .img-placeholder img {
@@ -669,7 +703,8 @@ html.js-ready .img-placeholder.is-cached img {
   flex: 1;
 }
 
-.recipe-card-body h2 {
+.recipe-card-body h2,
+.recipe-card-body h3 {
   font-family: var(--font-serif);
   font-size: 1.28rem;
   line-height: 1.3;
@@ -677,7 +712,8 @@ html.js-ready .img-placeholder.is-cached img {
   color: var(--text-primary);
 }
 
-.recipe-card-link:hover h2 {
+.recipe-card-link:hover h2,
+.recipe-card-link:hover h3 {
   text-decoration: underline;
 }
 
@@ -1183,6 +1219,42 @@ html.js-ready .img-placeholder.is-cached img {
   background: var(--bg-surface);
   border: 1.5px dashed var(--border-control);
   border-radius: var(--radius-md);
+}
+
+/* Custom 404 Fuzzy Recipe Recovery Page */
+.not-found-section {
+  padding-block: 2.5rem 4rem;
+}
+
+.not-found-card {
+  max-inline-size: 40rem;
+  padding: 1.75rem 1.5rem;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-control);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  margin-block-end: 2.25rem;
+}
+
+.not-found-card h1 {
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+  margin: 0 0 0.625rem;
+}
+
+.not-found-body {
+  margin: 0 0 1.25rem;
+  color: var(--text-secondary);
+}
+
+.not-found-actions {
+  margin: 0;
+}
+
+.not-found-suggestions h2 {
+  font-family: var(--font-serif);
+  font-size: 1.4rem;
+  margin: 0 0 1rem;
 }
 
 /* Step Timer Chips & Persistent Kitchen Timers Dock */

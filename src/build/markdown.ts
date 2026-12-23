@@ -6,7 +6,7 @@ import {
   isNonIngredientHeading,
   stripHtmlTags,
 } from "../shared/recipe-parser.ts";
-import { readLocalImageDimensions } from "./image-dimensions.ts";
+import { getOrCreateImageVariant } from "./image-dimensions.ts";
 
 export interface RenderedRecipeMarkdown {
   readonly html: string;
@@ -204,21 +204,38 @@ export function renderRecipeMarkdown(
         folderPath !== undefined && resolvedSrc.startsWith(`/recipes/${slug}/`)
           ? resolvedSrc.slice(`/recipes/${slug}/`.length)
           : undefined;
-      const dims =
+      const variant =
         folderPath !== undefined && localFile !== undefined
-          ? readLocalImageDimensions(join(folderPath, localFile))
+          ? getOrCreateImageVariant({
+              srcPath: join(folderPath, localFile),
+              slug,
+              imgFileName: localFile,
+            })
           : undefined;
-      const dimAttrs = dims !== undefined ? ` width="${dims.width}" height="${dims.height}"` : "";
-      const frameStyle =
-        dims !== undefined
-          ? ` style="aspect-ratio: ${dims.width} / ${dims.height}; max-inline-size: min(100%, ${dims.width}px);"`
+      const dimAttrs =
+        variant !== undefined ? ` width="${variant.width}" height="${variant.height}"` : "";
+      const srcsetAttrs =
+        variant?.thumbUrl !== undefined && variant.thumbWidth !== undefined
+          ? ` srcset="${escapeHtml(variant.thumbUrl)} ${variant.thumbWidth}w, ${escapeHtml(resolvedSrc)} ${variant.width}w" sizes="(max-width: 54rem) 94vw, 680px"`
           : "";
+      const styleParts: string[] = [];
+      if (variant !== undefined) {
+        styleParts.push(
+          `aspect-ratio: ${variant.width} / ${variant.height}`,
+          `max-inline-size: min(100%, ${variant.width}px)`,
+        );
+      }
+      if (variant?.lqipDataUri !== undefined) {
+        styleParts.push(`--lqip: url('${variant.lqipDataUri}')`);
+      }
+      const frameStyle =
+        styleParts.length > 0 ? ` style="${escapeHtml(styleParts.join("; "))}"` : "";
       const loadAttrs = isFirstInline
         ? 'loading="eager" fetchpriority="high" decoding="async"'
         : 'loading="lazy" decoding="async"';
 
-      // Use phrasing <span> wrapper (valid inside <p>) to reserve exact aspect-ratio placeholder before image bytes decode
-      return `<span class="img-placeholder recipe-img-frame"${frameStyle}><img class="recipe-img" src="${escapeHtml(resolvedSrc)}" alt="${escapeHtml(safeAlt)}"${dimAttrs} ${loadAttrs} /></span>`;
+      // Use phrasing <span> wrapper (valid inside <p>) to reserve exact aspect-ratio + blur-up LQIP placeholder
+      return `<span class="img-placeholder recipe-img-frame"${frameStyle}><img class="recipe-img" src="${escapeHtml(resolvedSrc)}" alt="${escapeHtml(safeAlt)}"${dimAttrs}${srcsetAttrs} ${loadAttrs} /></span>`;
     },
     link: (children: string, meta?: { href?: string }) => {
       const rawHref = meta?.href ?? "#";
