@@ -1736,10 +1736,40 @@ async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
   return locale;
 }
 
+function setupImagePlaceholders(): void {
+  const imgs = document.querySelectorAll<HTMLImageElement>(".img-placeholder img");
+  for (const img of imgs) {
+    const box = img.parentElement;
+    if (box === null || box.classList.contains("is-loaded")) {
+      continue;
+    }
+    if (img.complete && img.naturalWidth > 0) {
+      box.classList.add("is-loaded", "is-cached");
+      continue;
+    }
+    const reveal = (): void => {
+      box.classList.add("is-loaded");
+    };
+    img.addEventListener(
+      "load",
+      () => {
+        if (typeof img.decode === "function") {
+          void img.decode().then(reveal, reveal);
+        } else {
+          reveal();
+        }
+      },
+      { once: true },
+    );
+    img.addEventListener("error", reveal, { once: true });
+  }
+}
+
 async function init(): Promise<void> {
   registerServiceWorker();
   setupOfflineBanner();
   const locale = await hydrateOfflineShellIfNeeded();
+  setupImagePlaceholders();
   setupThemeSelector(locale);
   setupLanguageMemory();
   setupShareAndPrint(locale);

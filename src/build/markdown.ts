@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import {
   annotateIngredientListItemHtml,
   annotateTemperaturesInHtml,
@@ -5,6 +6,7 @@ import {
   isNonIngredientHeading,
   stripHtmlTags,
 } from "../shared/recipe-parser.ts";
+import { readLocalImageDimensions } from "./image-dimensions.ts";
 
 export interface RenderedRecipeMarkdown {
   readonly html: string;
@@ -85,7 +87,11 @@ function normalizeRenderedRecipeBodyHtml(html: string, fallbackAlt: string): str
   });
 }
 
-export function renderRecipeMarkdown(slug: string, markdownBody: string): RenderedRecipeMarkdown {
+export function renderRecipeMarkdown(
+  slug: string,
+  markdownBody: string,
+  folderPath?: string,
+): RenderedRecipeMarkdown {
   let currentHeading = "";
   let skipIngredientsInSection = false;
   let inExplicitIngredientsSection = false;
@@ -133,11 +139,12 @@ export function renderRecipeMarkdown(slug: string, markdownBody: string): Render
     },
     paragraph: (children: string) => {
       const plain = stripHtmlTags(children);
+      const isImgOnly = /^(?:<img\b|<span class="img-placeholder\b)/.test(children.trim());
       if (plain !== "") {
-        if (firstParagraphText === undefined && !children.trim().startsWith("<img")) {
+        if (firstParagraphText === undefined && !isImgOnly) {
           firstParagraphText = plain;
         }
-        if (!isNonIngredientHeading(currentHeading) && !children.trim().startsWith("<img")) {
+        if (!isNonIngredientHeading(currentHeading) && !isImgOnly) {
           proseParagraphs.push(plain);
         }
       }
@@ -186,13 +193,32 @@ export function renderRecipeMarkdown(slug: string, markdownBody: string): Render
     image: (altText: string, meta?: { src?: string }) => {
       const rawSrc = meta?.src ?? "";
       const resolvedSrc = resolveRecipeImageSrc(slug, rawSrc);
+      const isFirstInline = inlineImages.length === 0;
       if (resolvedSrc !== "") {
         inlineImages.push(resolvedSrc);
       }
       const trimmedAlt = altText.trim().replace(/^(?:image|photo|picture)\s+of\s+/iu, "");
       const safeAlt = trimmedAlt !== "" ? trimmedAlt : slug.replace(/[-_]+/g, " ");
-      // Return inline <img> directly (no <figure> inside <p> nesting error, no hover-only title attr)
-      return `<img class="recipe-img" src="${escapeHtml(resolvedSrc)}" alt="${escapeHtml(safeAlt)}" loading="lazy" decoding="async" />`;
+
+      const localFile =
+        folderPath !== undefined && resolvedSrc.startsWith(`/recipes/${slug}/`)
+          ? resolvedSrc.slice(`/recipes/${slug}/`.length)
+          : undefined;
+      const dims =
+        folderPath !== undefined && localFile !== undefined
+          ? readLocalImageDimensions(join(folderPath, localFile))
+          : undefined;
+      const dimAttrs = dims !== undefined ? ` width="${dims.width}" height="${dims.height}"` : "";
+      const frameStyle =
+        dims !== undefined
+          ? ` style="aspect-ratio: ${dims.width} / ${dims.height}; max-inline-size: min(100%, ${dims.width}px);"`
+          : "";
+      const loadAttrs = isFirstInline
+        ? 'loading="eager" fetchpriority="high" decoding="async"'
+        : 'loading="lazy" decoding="async"';
+
+      // Use phrasing <span> wrapper (valid inside <p>) to reserve exact aspect-ratio placeholder before image bytes decode
+      return `<span class="img-placeholder recipe-img-frame"${frameStyle}><img class="recipe-img" src="${escapeHtml(resolvedSrc)}" alt="${escapeHtml(safeAlt)}"${dimAttrs} ${loadAttrs} /></span>`;
     },
     link: (children: string, meta?: { href?: string }) => {
       const rawHref = meta?.href ?? "#";

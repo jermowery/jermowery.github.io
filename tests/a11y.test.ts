@@ -519,7 +519,7 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     await context.close();
   }, 25_000);
 
-  test("verifies unique View Transition names, Speculation Rules JSON, Copy Ingredients, and persistent accessible Kitchen Timers across pages", async () => {
+  test("verifies zero-layout-shift image placeholders, clean root View Transitions, Speculation Rules JSON, Copy Ingredients, and persistent Kitchen Timers", async () => {
     if (browser === undefined) {
       throw new Error("Browser failed to initialize");
     }
@@ -533,46 +533,63 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     );
     const page = await context.newPage();
 
-    // 1. Verify unique view-transition-name values on visible catalog elements and valid speculationrules JSON
-    await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
-    const vtAudit = await page.evaluate(() => {
-      const seen = new Set<string>();
-      const duplicates: string[] = [];
-      for (const el of document.querySelectorAll<HTMLElement>("[style*='view-transition-name']")) {
-        if (el.offsetParent === null) {
-          continue;
-        }
-        const name = getComputedStyle(el).getPropertyValue("view-transition-name").trim();
-        if (name !== "" && name !== "none") {
-          if (seen.has(name)) {
-            duplicates.push(name);
-          }
-          seen.add(name);
-        }
-      }
+    // 1. Hold back recipe WebP image delivery to prove placeholder frame holds exact dimensions with zero layout shift
+    let releaseImage: (() => void) | undefined;
+    const imageGate = new Promise<void>((res) => {
+      releaseImage = res;
+    });
+    await page.route("**/recipes/spinach_pasta/*.webp", async (route) => {
+      await imageGate;
+      await route.continue();
+    });
+
+    await page.goto(`${baseUrl}/recipes/spinach_pasta/`, { waitUntil: "domcontentloaded" });
+
+    // Before image bytes arrive: placeholder has full width & height, is NOT yet .is-loaded, and no flying vt-media-* exists
+    const beforeLoad = await page.evaluate(() => {
+      const placeholder = document.querySelector<HTMLElement>(".img-placeholder");
+      const img = placeholder?.querySelector<HTMLImageElement>("img");
+      const rect = placeholder?.getBoundingClientRect();
+      const anyFlyingVt = document.querySelectorAll("[style*='view-transition-name']").length;
       const specScript =
         document.querySelector('script[type="speculationrules"]')?.textContent ?? "";
       const parsedSpec = JSON.parse(specScript) as { prefetch?: unknown[] };
       return {
-        uniqueCount: seen.size,
-        duplicates,
-        hasRiceTitle: seen.has("vt-title-rice"),
+        hasPlaceholder: placeholder !== null,
+        isLoaded: placeholder?.classList.contains("is-loaded") ?? false,
+        widthAttr: Number.parseInt(img?.getAttribute("width") ?? "0", 10),
+        heightAttr: Number.parseInt(img?.getAttribute("height") ?? "0", 10),
+        boxWidth: rect?.width ?? 0,
+        boxHeight: rect?.height ?? 0,
+        anyFlyingVt,
         prefetchRules: parsedSpec.prefetch?.length ?? 0,
       };
     });
-    expect(vtAudit.duplicates).toEqual([]);
-    expect(vtAudit.uniqueCount).toBeGreaterThan(49);
-    expect(vtAudit.hasRiceTitle).toBe(true);
-    expect(vtAudit.prefetchRules).toBe(1);
 
-    // 2. Visit /recipes/rice/: verify matching view-transition-name, Copy Ingredients button, and step timer chips
+    expect(beforeLoad.hasPlaceholder).toBe(true);
+    expect(beforeLoad.isLoaded).toBe(false);
+    expect(beforeLoad.widthAttr).toBeGreaterThan(100);
+    expect(beforeLoad.heightAttr).toBeGreaterThan(100);
+    expect(beforeLoad.boxWidth).toBeGreaterThan(200);
+    expect(beforeLoad.boxHeight).toBeGreaterThan(120);
+    expect(beforeLoad.anyFlyingVt).toBe(0);
+    expect(beforeLoad.prefetchRules).toBe(1);
+
+    // Release image response and verify zero bounding-box layout shift + smooth .is-loaded reveal
+    releaseImage?.();
+    await page.waitForSelector(".img-placeholder.is-loaded");
+    const afterLoad = await page.evaluate(() => {
+      const rect = document.querySelector<HTMLElement>(".img-placeholder")?.getBoundingClientRect();
+      return {
+        boxWidth: rect?.width ?? 0,
+        boxHeight: rect?.height ?? 0,
+      };
+    });
+    expect(Math.abs(afterLoad.boxWidth - beforeLoad.boxWidth)).toBeLessThanOrEqual(1);
+    expect(Math.abs(afterLoad.boxHeight - beforeLoad.boxHeight)).toBeLessThanOrEqual(1);
+
+    // 2. Visit /recipes/rice/: verify Copy Ingredients button and step timer chips
     await page.goto(`${baseUrl}/recipes/rice/`, { waitUntil: "domcontentloaded" });
-    const detailVtName = await page.evaluate(() =>
-      getComputedStyle(document.querySelector("article.recipe-page h1") as HTMLElement)
-        .getPropertyValue("view-transition-name")
-        .trim(),
-    );
-    expect(detailVtName).toBe("vt-title-rice");
     expect(await page.locator("#copy-ingredients-btn").isVisible()).toBe(true);
 
     const firstTimerChip = page.locator(".step-timer-chip").first();

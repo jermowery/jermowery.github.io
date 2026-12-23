@@ -14,11 +14,6 @@ export interface TagCountItem {
   readonly count: number;
 }
 
-function viewTransitionToken(slug: string): string {
-  const safe = slug.replace(/[^a-zA-Z0-9_-]/g, "-");
-  return safe.length > 0 ? safe : "recipe";
-}
-
 export function splitRecipeHtmlColumns(htmlBody: string): string {
   const chunks = htmlBody.split(/(?=<h2\b)/g).filter((c) => c.trim() !== "");
   if (chunks.length < 2) {
@@ -175,6 +170,7 @@ export function renderPageShell(opts: PageShellOptions): string {
   <meta name="theme-color" content="#5e2ca5" />
   <script>
     (function () {
+      document.documentElement.classList.add("js-ready");
       var stored = null;
       try {
         stored = localStorage.getItem("theme-mode");
@@ -300,6 +296,33 @@ export function renderPageShell(opts: PageShellOptions): string {
       </div>
     </div>
   </footer>
+  <script>
+    (function () {
+      var imgs = document.querySelectorAll(".img-placeholder img");
+      for (var i = 0; i < imgs.length; i++) {
+        (function (img) {
+          var box = img.parentElement;
+          if (!box) return;
+          if (img.complete && img.naturalWidth > 0) {
+            box.classList.add("is-loaded", "is-cached");
+            return;
+          }
+          var done = function () {
+            box.classList.add("is-loaded");
+          };
+          img.addEventListener(
+            "load",
+            function () {
+              if (img.decode) img.decode().then(done, done);
+              else done();
+            },
+            { once: true },
+          );
+          img.addEventListener("error", done, { once: true });
+        })(imgs[i]);
+      }
+    })();
+  </script>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>
@@ -343,18 +366,24 @@ export function renderCatalogPage(options: {
         ).length;
 
   const cardsHtml = options.recipes
-    .map((recipe) => {
+    .map((recipe, idx) => {
       const cardTagSlugs = recipe.frontmatter.tags.map(slugifyTag);
       const hiddenAttr =
         options.activeTagSlug !== "all" && !cardTagSlugs.includes(options.activeTagSlug)
           ? " hidden"
           : "";
       const primaryCategory = recipe.frontmatter.tags[0] ?? "recipe";
-      const vtSlug = viewTransitionToken(recipe.slug);
+      const dims = recipe.heroImageDimensions;
+      const dimAttrs =
+        dims !== undefined
+          ? ` width="${dims.width}" height="${dims.height}"`
+          : ' width="800" height="500"';
+      const loadAttrs =
+        idx < 6 ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
       // Decorative alt="" on card thumbnail because <h2> inside the same <a> already names the link (avoids redundant double announcement)
       const mediaHtml =
         recipe.heroImage !== undefined
-          ? `<div class="card-media" style="view-transition-name: vt-media-${vtSlug}"><img src="${escapeHtml(recipe.heroImage)}" alt="" loading="lazy" decoding="async" /></div>`
+          ? `<div class="card-media img-placeholder"><img src="${escapeHtml(recipe.heroImage)}" alt=""${dimAttrs} ${loadAttrs} /></div>`
           : `<div class="card-typographic-banner" aria-hidden="true"><span class="banner-category">${escapeHtml(primaryCategory)}</span><span class="banner-ornament">✦</span></div>`;
 
       const tagPills = recipe.frontmatter.tags
@@ -377,7 +406,7 @@ export function renderCatalogPage(options: {
           <a class="recipe-card-link" href="${escapeHtml(recipe.url)}">
             ${mediaHtml}
             <div class="recipe-card-body">
-              <h2 style="view-transition-name: vt-title-${vtSlug}">${escapeHtml(recipe.frontmatter.title)}</h2>
+              <h2>${escapeHtml(recipe.frontmatter.title)}</h2>
               ${recipe.frontmatter.author !== undefined ? `<p class="card-author">${escapeHtml(strings.byAuthor(recipe.frontmatter.author))}</p>` : ""}
               <p class="card-desc">${escapeHtml(recipe.description)}</p>
               ${tagPills !== "" ? `<div class="card-tags">${tagPills}</div>` : ""}
@@ -458,12 +487,16 @@ export function renderRecipeDetailPage(options: {
     </div>`;
   }
 
-  const vtSlug = viewTransitionToken(recipe.slug);
   const heroAlreadyInline =
     recipe.heroImage !== undefined && recipe.htmlBody.includes(`src="${recipe.heroImage}"`);
+  const heroDims = recipe.heroImageDimensions;
+  const heroDimAttrs =
+    heroDims !== undefined
+      ? ` width="${heroDims.width}" height="${heroDims.height}"`
+      : ' width="1200" height="750"';
   const heroHtml =
     recipe.heroImage !== undefined && !heroAlreadyInline
-      ? `<div class="recipe-hero" style="view-transition-name: vt-media-${vtSlug}"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}" decoding="async" /></div>`
+      ? `<div class="recipe-hero img-placeholder"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}"${heroDimAttrs} loading="eager" fetchpriority="high" decoding="async" /></div>`
       : "";
 
   const servingsStepperHtml =
@@ -474,20 +507,13 @@ export function renderRecipeDetailPage(options: {
         </div>`
       : "";
 
-  const rawBodyColumnsHtml = splitRecipeHtmlColumns(recipe.htmlBody);
-  const bodyColumnsHtml =
-    heroAlreadyInline && recipe.heroImage !== undefined
-      ? rawBodyColumnsHtml.replace(
-          `<img class="recipe-img" src="${escapeHtml(recipe.heroImage)}"`,
-          `<img class="recipe-img" style="view-transition-name: vt-media-${vtSlug}" src="${escapeHtml(recipe.heroImage)}"`,
-        )
-      : rawBodyColumnsHtml;
+  const bodyColumnsHtml = splitRecipeHtmlColumns(recipe.htmlBody);
 
   const bodyHtml = `
     <article class="recipe-page container">
       <header class="recipe-header">
         <a class="back-link" href="${escapeHtml(homeUrl(locale))}">← ${escapeHtml(strings.backToAllRecipes)}</a>
-        <h1 style="view-transition-name: vt-title-${vtSlug}">${escapeHtml(recipe.frontmatter.title)}</h1>
+        <h1>${escapeHtml(recipe.frontmatter.title)}</h1>
         <div class="recipe-meta-row">
           <div class="recipe-byline">
             ${recipe.frontmatter.author !== undefined ? `<span class="recipe-author">${escapeHtml(strings.byAuthor(recipe.frontmatter.author))}</span>` : ""}

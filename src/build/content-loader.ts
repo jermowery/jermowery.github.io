@@ -7,6 +7,7 @@ import {
   type RecipeFrontmatter,
   type TranslationStatus,
 } from "../shared/types.ts";
+import { type ImageDimensions, readLocalImageDimensions } from "./image-dimensions.ts";
 import { renderRecipeMarkdown, resolveRecipeImageSrc } from "./markdown.ts";
 
 export interface LoadedLocaleRecipe {
@@ -22,6 +23,7 @@ export interface LoadedLocaleRecipe {
   readonly description: string;
   readonly heroImage?: string;
   readonly localHeroImagePath?: string;
+  readonly heroImageDimensions?: ImageDimensions;
   readonly schemaIngredients: readonly string[];
   readonly schemaInstructions: readonly string[];
   readonly searchText: string;
@@ -307,7 +309,7 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
     for (const [loc, diskFile] of localeFileMap.entries()) {
       const rawText = readFileSync(join(folderPath, diskFile), "utf8");
       const { rawYaml, body } = splitMarkdownFrontmatter(rawText);
-      const renderedProbe = renderRecipeMarkdown(slug, body);
+      const renderedProbe = renderRecipeMarkdown(slug, body, folderPath);
       const fm = parseRecipeFrontmatter(slug, rawYaml, renderedProbe.firstHeadingTitle);
       parsedRawByLocale.set(loc, {
         diskFileName: diskFile,
@@ -329,7 +331,7 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
       const activeSource = existing ?? primaryData;
       const sourceLocale = existing !== undefined ? targetLocale : primarySourceLocale;
 
-      const rendered = renderRecipeMarkdown(slug, activeSource.markdownBody);
+      const rendered = renderRecipeMarkdown(slug, activeSource.markdownBody, folderPath);
 
       const frontmatter: RecipeFrontmatter =
         existing !== undefined
@@ -356,6 +358,8 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
           localHeroImagePath = join(folderPath, imgFile);
         }
       }
+      const heroImageDimensions =
+        localHeroImagePath !== undefined ? readLocalImageDimensions(localHeroImagePath) : undefined;
 
       const description = buildSynthesizedDescription(
         targetLocale,
@@ -392,6 +396,7 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
         description,
         ...(heroImage !== undefined ? { heroImage } : {}),
         ...(localHeroImagePath !== undefined ? { localHeroImagePath } : {}),
+        ...(heroImageDimensions !== undefined ? { heroImageDimensions } : {}),
         schemaIngredients: rendered.schemaIngredients,
         schemaInstructions: rendered.schemaInstructions,
         searchText,

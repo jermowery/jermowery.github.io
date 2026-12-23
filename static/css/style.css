@@ -191,13 +191,57 @@ a:hover {
 
   ::view-transition-old(root),
   ::view-transition-new(root) {
-    animation-duration: 180ms;
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    animation-duration: 140ms;
+    animation-timing-function: ease-out;
+  }
+}
+
+/* Warm Aspect-Ratio Image Placeholders (zero layout shift, smooth fade-in replace) */
+.img-placeholder {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--bg-subtle);
+  background-image: linear-gradient(
+    115deg,
+    var(--bg-subtle) 20%,
+    var(--bg-accent-soft) 48%,
+    var(--bg-subtle) 76%
+  );
+  background-size: 220% 100%;
+}
+
+.img-placeholder.is-loaded {
+  background-image: none;
+}
+
+html.js-ready .img-placeholder img {
+  opacity: 0;
+}
+
+html.js-ready .img-placeholder.is-loaded img {
+  opacity: 1;
+}
+
+html.js-ready .img-placeholder.is-cached img {
+  transition: none !important;
+}
+
+@keyframes placeholder-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .img-placeholder:not(.is-loaded) {
+    animation: placeholder-shimmer 1.8s ease-in-out infinite;
   }
 
-  ::view-transition-group(*) {
-    animation-duration: 220ms;
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  html.js-ready .img-placeholder img {
+    transition: opacity 180ms ease-out;
   }
 }
 
@@ -802,17 +846,20 @@ a:hover {
 
 .recipe-hero {
   margin: 0 0 1.375rem;
+  inline-size: 100%;
   max-inline-size: 52rem;
+  aspect-ratio: 16 / 10;
+  max-block-size: 26rem;
   border-radius: var(--radius-lg);
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
+  background-color: var(--bg-subtle);
 }
 
 .recipe-hero img {
   display: block;
   inline-size: 100%;
-  max-block-size: 28rem;
+  block-size: 100%;
   object-fit: cover;
 }
 
@@ -1103,6 +1150,14 @@ a:hover {
   margin-block-end: 0;
 }
 
+.recipe-img-frame {
+  display: block;
+  inline-size: 100%;
+  margin-block: 1.2rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
 .recipe-img {
   display: block;
   max-inline-size: 100%;
@@ -1110,6 +1165,15 @@ a:hover {
   margin-block: 1.2rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
+}
+
+.recipe-img-frame .recipe-img {
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
 }
 
 .empty-state {
@@ -1501,7 +1565,18 @@ a:hover {
     margin-block-end: 14pt;
   }
 
+  .img-placeholder {
+    background: none !important;
+    animation: none !important;
+  }
+
+  .img-placeholder img {
+    opacity: 1 !important;
+  }
+
+  .recipe-hero,
   .recipe-hero img,
+  .recipe-img-frame,
   .recipe-img,
   blockquote,
   table {
