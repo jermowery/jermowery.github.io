@@ -413,4 +413,80 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
       }
     }
   }, 35_000);
+
+  test("search autocomplete combobox supports keyboard navigation, match highlighting, >= 44px options, and passes axe-core while open", async () => {
+    if (browser === undefined) {
+      throw new Error("Browser failed to initialize");
+    }
+
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      colorScheme: "light",
+    });
+    await context.route("https://www.googletagmanager.com/**", (route) =>
+      route.fulfill({ status: 204, body: "" }),
+    );
+    const page = await context.newPage();
+
+    // 1. Catalog page (/): typing 1+ chars opens autocomplete listbox, highlights matches, and filters grid
+    await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
+    const searchInput = page.locator("#recipe-search-input");
+    await searchInput.fill("ban");
+
+    await page.waitForSelector('#nav-search-results:not([hidden]) li[role="option"]');
+    expect(await searchInput.getAttribute("aria-expanded")).toBe("true");
+    expect(await page.locator("#nav-search-results mark.search-highlight").count()).toBeGreaterThan(
+      0,
+    );
+
+    // ArrowDown highlights first option and updates aria-activedescendant
+    await searchInput.press("ArrowDown");
+    expect(await searchInput.getAttribute("aria-activedescendant")).toBe("search-opt-0");
+    expect(await page.locator("#search-opt-0").getAttribute("aria-selected")).toBe("true");
+
+    // Verify >= 44px touch height on all visible autocomplete options
+    const undersizedOpts = await page.evaluate(() => {
+      const bad: string[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>(
+        '#nav-search-results li[role="option"]',
+      )) {
+        const rect = el.getBoundingClientRect();
+        if (rect.height < 43.5 || rect.width < 43.5) {
+          bad.push(`${el.id}: ${rect.width.toFixed(1)}x${rect.height.toFixed(1)}`);
+        }
+      }
+      return bad;
+    });
+    expect(undersizedOpts).toEqual([]);
+
+    // Run axe-core with autocomplete open & option active in both light and dark modes
+    expect(formatViolations("/", "autocomplete-open-light", await runAxeOnPage(page))).toBe("");
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    expect(formatViolations("/", "autocomplete-open-dark", await runAxeOnPage(page))).toBe("");
+
+    // First Escape closes popup without clearing typed query; second Escape clears query
+    await searchInput.press("Escape");
+    expect(await searchInput.getAttribute("aria-expanded")).toBe("false");
+    expect(await searchInput.getAttribute("aria-activedescendant")).toBeNull();
+    expect(await searchInput.inputValue()).toBe("ban");
+
+    await searchInput.press("Escape");
+    expect(await searchInput.inputValue()).toBe("");
+
+    // 2. Recipe detail page (/recipes/waffles/): ingredient query surfaces matches and ArrowDown + Enter navigates
+    await page.goto(`${baseUrl}/recipes/waffles/`, { waitUntil: "domcontentloaded" });
+    const detailSearch = page.locator("#recipe-search-input");
+    await detailSearch.fill("brigadeiro");
+    await page.waitForSelector('#nav-search-results:not([hidden]) li[role="option"]');
+
+    expect(
+      formatViolations("/recipes/waffles/", "autocomplete-detail-open", await runAxeOnPage(page)),
+    ).toBe("");
+
+    await detailSearch.press("ArrowDown");
+    await Promise.all([page.waitForURL("**/recipes/brigadeiros/"), detailSearch.press("Enter")]);
+    expect(page.url()).toContain("/recipes/brigadeiros/");
+
+    await context.close();
+  }, 25_000);
 });

@@ -588,9 +588,54 @@ async function loadOfflineBundle(): Promise<OfflineRecipeBundle | undefined> {
   }
 }
 
+interface SearchableRecipeRecord {
+  readonly slug: string;
+  readonly title: string;
+  readonly author?: string;
+  readonly tags: readonly string[];
+  readonly url: string;
+  readonly searchText: string;
+}
+
+interface AutocompleteSuggestion {
+  readonly kind: "recipe" | "tag";
+  readonly id: string;
+  readonly titleHtml: string;
+  readonly badgeText: string;
+  readonly metaText: string;
+  readonly url: string;
+  readonly tagSlug?: string;
+}
+
+function escapeRegExp(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function highlightQueryHtml(text: string, rawTokens: readonly string[]): string {
+  const cleanTokens = [...new Set(rawTokens.map((t) => t.trim()).filter((t) => t.length > 0))].sort(
+    (a, b) => b.length - a.length,
+  );
+  if (cleanTokens.length === 0) {
+    return escapeHtml(text);
+  }
+  const pattern = new RegExp(`(${cleanTokens.map(escapeRegExp).join("|")})`, "giu");
+  const parts = text.split(pattern);
+  return parts
+    .map((part, idx) =>
+      idx % 2 === 1
+        ? `<mark class="search-highlight">${escapeHtml(part)}</mark>`
+        : escapeHtml(part),
+    )
+    .join("");
+}
+
 function setupCatalogSearchAndFilters(locale: Locale): void {
   const searchInput = document.querySelector<HTMLInputElement>("#recipe-search-input");
   const clearBtn = document.querySelector<HTMLButtonElement>("#recipe-search-clear");
+  const dropdown = document.querySelector<HTMLUListElement>("#nav-search-results");
+  const emptyDropdown = document.querySelector<HTMLElement>("#nav-search-empty");
+  const liveStatus = document.getElementById("search-autocomplete-status");
+  const searchWrap = document.querySelector<HTMLElement>(".search-box-wrap");
   const grid = document.getElementById("recipe-card-grid");
   const emptyState = document.getElementById("search-empty-state");
   const countBadge = document.getElementById("catalog-recipe-count");
@@ -600,84 +645,38 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
     return;
   }
 
-  // Modifier shortcut Ctrl+K / Cmd+K (satisfies WCAG 2.1.4 by requiring a non-printing modifier key)
-  document.addEventListener("keydown", (event: KeyboardEvent) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-      event.preventDefault();
-      searchInput.focus();
-    } else if (event.key === "Escape" && document.activeElement === searchInput) {
-      searchInput.value = "";
-      searchInput.dispatchEvent(new Event("input"));
-    }
+  const strings = UI_STRINGS[locale];
+  const cards =
+    grid !== null ? Array.from(grid.querySelectorAll<HTMLElement>("[data-recipe-card]")) : [];
+  let activeTag = grid?.getAttribute("data-initial-tag") ?? "all";
+  let corpusMap: Map<string, string> | undefined;
+
+  // Seed instant searchable records from DOM cards when on a catalog/tag page
+  let records: SearchableRecipeRecord[] = cards.map((card) => {
+    const slug = card.getAttribute("data-slug") ?? "";
+    const title = card.querySelector("h2")?.textContent?.trim() ?? slug;
+    const rawAuthor = card.querySelector(".card-author")?.textContent?.trim() ?? "";
+    const cleanedAuthor = rawAuthor.replace(/^(?:By|Von|Por)\s+/i, "").trim();
+    const tags = Array.from(card.querySelectorAll(".card-tag-chip"))
+      .map((el) => el.textContent?.trim() ?? "")
+      .filter((t) => t.length > 0);
+    const fallbackTags = (card.getAttribute("data-tags") ?? "").split(",").filter(Boolean);
+    const url =
+      card.querySelector<HTMLAnchorElement>("a.recipe-card-link")?.getAttribute("href") ?? "/";
+    const searchText =
+      card.getAttribute("data-search") ?? normalizeSearchText(`${title} ${cleanedAuthor}`);
+    return {
+      slug,
+      title,
+      ...(cleanedAuthor !== "" ? { author: cleanedAuthor } : {}),
+      tags: tags.length > 0 ? tags : fallbackTags,
+      url,
+      searchText,
+    };
   });
 
-  if (grid === null) {
-    const dropdown = document.getElementById("nav-search-results");
-    searchInput.addEventListener("input", async () => {
-      const q = normalizeSearchText(searchInput.value.trim());
-      if (clearBtn !== null) {
-        clearBtn.hidden = searchInput.value === "";
-      }
-      if (dropdown === null) {
-        return;
-      }
-      if (q.length < 2) {
-        dropdown.hidden = true;
-        dropdown.innerHTML = "";
-        return;
-      }
-      const bundle = await loadOfflineBundle();
-      if (bundle === undefined) {
-        return;
-      }
-      const tokens = q.split(/\s+/).filter((t) => t.length > 0);
-      const matches = bundle.recipes
-        .filter((r) => r.locale === locale && tokens.every((tok) => r.searchText.includes(tok)))
-        .slice(0, 8);
-
-      if (matches.length === 0) {
-        dropdown.innerHTML = `<div class="search-dropdown-empty">${escapeHtml(UI_STRINGS[locale].noSearchResults)}</div>`;
-        dropdown.hidden = false;
-        return;
-      }
-      dropdown.innerHTML = matches
-        .map(
-          (m) =>
-            `<a class="search-dropdown-item" href="${escapeHtml(m.url)}"><strong>${escapeHtml(m.title)}</strong>${m.author !== undefined ? `<span>${escapeHtml(m.author)}</span>` : ""}</a>`,
-        )
-        .join("");
-      dropdown.hidden = false;
-    });
-
-    if (clearBtn !== null) {
-      clearBtn.addEventListener("click", () => {
-        searchInput.value = "";
-        clearBtn.hidden = true;
-        if (dropdown !== null) {
-          dropdown.hidden = true;
-        }
-        searchInput.focus();
-      });
-    }
-
-    document.addEventListener("click", (e: MouseEvent) => {
-      if (
-        dropdown !== null &&
-        !dropdown.hidden &&
-        !(
-          e.target instanceof Node &&
-          (dropdown.contains(e.target) || searchInput.contains(e.target))
-        )
-      ) {
-        dropdown.hidden = true;
-      }
-    });
-    return;
-  }
-
-  const cards = Array.from(grid.querySelectorAll<HTMLElement>("[data-recipe-card]"));
-  let activeTag = grid.getAttribute("data-initial-tag") ?? "all";
-  let corpusMap: Map<string, string> | undefined;
+  let currentSuggestions: AutocompleteSuggestion[] = [];
+  let activeIndex = -1;
 
   const ensureCorpus = async (): Promise<void> => {
     if (corpusMap !== undefined) {
@@ -686,22 +685,228 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
     const bundle = await loadOfflineBundle();
     if (bundle !== undefined) {
       corpusMap = new Map();
+      const loadedRecords: SearchableRecipeRecord[] = [];
       for (const r of bundle.recipes) {
         if (r.locale === locale) {
           corpusMap.set(r.slug, r.searchText);
+          loadedRecords.push({
+            slug: r.slug,
+            title: r.title,
+            ...(r.author !== undefined ? { author: r.author } : {}),
+            tags: r.tags,
+            url: r.url,
+            searchText: r.searchText,
+          });
         }
+      }
+      if (loadedRecords.length > 0) {
+        records = loadedRecords;
       }
     }
   };
 
+  const announceStatus = (msg: string): void => {
+    if (liveStatus !== null) {
+      liveStatus.textContent = msg;
+    }
+  };
+
+  const closeAutocomplete = (): void => {
+    currentSuggestions = [];
+    activeIndex = -1;
+    if (dropdown !== null) {
+      dropdown.hidden = true;
+      dropdown.innerHTML = "";
+    }
+    if (emptyDropdown !== null) {
+      emptyDropdown.hidden = true;
+      emptyDropdown.textContent = "";
+    }
+    searchInput.setAttribute("aria-expanded", "false");
+    searchInput.removeAttribute("aria-activedescendant");
+  };
+
+  const setActiveSuggestion = (nextIndex: number): void => {
+    if (dropdown === null || currentSuggestions.length === 0) {
+      activeIndex = -1;
+      searchInput.removeAttribute("aria-activedescendant");
+      return;
+    }
+    activeIndex = nextIndex;
+    const optionEls = dropdown.querySelectorAll<HTMLLIElement>('li[role="option"]');
+    optionEls.forEach((li, idx) => {
+      const selected = idx === activeIndex;
+      li.setAttribute("aria-selected", selected ? "true" : "false");
+      if (selected) {
+        searchInput.setAttribute("aria-activedescendant", li.id);
+        li.scrollIntoView({ block: "nearest" });
+      }
+    });
+    if (activeIndex < 0) {
+      searchInput.removeAttribute("aria-activedescendant");
+    }
+  };
+
+  const buildAutocompleteSuggestions = (rawQuery: string): AutocompleteSuggestion[] => {
+    const trimmed = rawQuery.trim();
+    const rawTokens = trimmed === "" ? [] : trimmed.split(/\s+/).filter((t) => t.length > 0);
+    const normQuery = normalizeSearchText(trimmed);
+    const normTokens = normQuery === "" ? [] : normQuery.split(/\s+/).filter((t) => t.length > 0);
+
+    // Aggregate categories/tags across current locale records
+    const tagMap = new Map<string, { display: string; slug: string; count: number }>();
+    for (const rec of records) {
+      for (const rawTag of rec.tags) {
+        const tSlug = slugifyTag(rawTag);
+        if (tSlug === "") {
+          continue;
+        }
+        const prev = tagMap.get(tSlug);
+        tagMap.set(tSlug, {
+          display: prev?.display ?? rawTag,
+          slug: tSlug,
+          count: (prev?.count ?? 0) + 1,
+        });
+      }
+    }
+
+    const suggestions: AutocompleteSuggestion[] = [];
+    let optCounter = 0;
+
+    if (normTokens.length === 0) {
+      const topTags = [...tagMap.values()]
+        .sort((a, b) => b.count - a.count || a.display.localeCompare(b.display))
+        .slice(0, 3);
+      for (const t of topTags) {
+        suggestions.push({
+          kind: "tag",
+          id: `search-opt-${optCounter}`,
+          titleHtml: escapeHtml(t.display),
+          badgeText: strings.searchCategoryBadge,
+          metaText: strings.recipesCount(t.count),
+          url: `${strings.routePrefix}/tags/${t.slug}/`,
+          tagSlug: t.slug,
+        });
+        optCounter += 1;
+      }
+      for (const rec of records.slice(0, 5)) {
+        const metaParts = [
+          rec.author !== undefined ? strings.byAuthor(rec.author) : "",
+          rec.tags.slice(0, 2).join(", "),
+        ].filter((p) => p !== "");
+        suggestions.push({
+          kind: "recipe",
+          id: `search-opt-${optCounter}`,
+          titleHtml: escapeHtml(rec.title),
+          badgeText: rec.tags[0] ?? "",
+          metaText: metaParts.join(" · "),
+          url: rec.url,
+        });
+        optCounter += 1;
+      }
+      return suggestions;
+    }
+
+    // 1. Up to 2 matching category/tag suggestions
+    const matchingTags = [...tagMap.values()]
+      .filter((t) => {
+        const normTag = normalizeSearchText(t.display);
+        return normTokens.every((tok) => normTag.includes(tok));
+      })
+      .sort((a, b) => {
+        const aStarts = normalizeSearchText(a.display).startsWith(normQuery) ? 1 : 0;
+        const bStarts = normalizeSearchText(b.display).startsWith(normQuery) ? 1 : 0;
+        return bStarts - aStarts || b.count - a.count || a.display.localeCompare(b.display);
+      })
+      .slice(0, 2);
+
+    for (const t of matchingTags) {
+      suggestions.push({
+        kind: "tag",
+        id: `search-opt-${optCounter}`,
+        titleHtml: highlightQueryHtml(t.display, rawTokens),
+        badgeText: strings.searchCategoryBadge,
+        metaText: strings.recipesCount(t.count),
+        url: `${strings.routePrefix}/tags/${t.slug}/`,
+        tagSlug: t.slug,
+      });
+      optCounter += 1;
+    }
+
+    // 2. Up to 7 relevance-ranked recipe suggestions
+    const scoredRecipes: Array<{
+      readonly rec: SearchableRecipeRecord;
+      readonly score: number;
+      readonly bodyOnlyMatch: boolean;
+    }> = [];
+
+    for (const rec of records) {
+      if (!normTokens.every((tok) => rec.searchText.includes(tok))) {
+        continue;
+      }
+      const normTitle = normalizeSearchText(rec.title);
+      const normAuthor = normalizeSearchText(rec.author ?? "");
+      const normTags = normalizeSearchText(rec.tags.join(" "));
+      const titleWords = normTitle.split(/[^a-z0-9]+/).filter(Boolean);
+
+      let score = 10;
+      if (normTitle === normQuery) {
+        score += 120;
+      } else if (normTitle.startsWith(normQuery)) {
+        score += 85;
+      } else if (normTokens.every((tok) => titleWords.some((w) => w.startsWith(tok)))) {
+        score += 60;
+      } else if (normTitle.includes(normQuery)) {
+        score += 45;
+      }
+      if (normAuthor !== "" && normTokens.some((tok) => normAuthor.includes(tok))) {
+        score += 25;
+      }
+      if (normTags !== "" && normTokens.some((tok) => normTags.includes(tok))) {
+        score += 20;
+      }
+
+      const headerBlob = `${normTitle} ${normAuthor} ${normTags}`;
+      const bodyOnlyMatch = !normTokens.every((tok) => headerBlob.includes(tok));
+      scoredRecipes.push({ rec, score, bodyOnlyMatch });
+    }
+
+    scoredRecipes.sort((a, b) => b.score - a.score || a.rec.title.localeCompare(b.rec.title));
+
+    for (const item of scoredRecipes.slice(0, 7)) {
+      const { rec, bodyOnlyMatch } = item;
+      const authorLabel =
+        rec.author !== undefined ? highlightQueryHtml(strings.byAuthor(rec.author), rawTokens) : "";
+      const secondPart = bodyOnlyMatch
+        ? escapeHtml(strings.searchIngredientMatchHint)
+        : escapeHtml(rec.tags.slice(0, 2).join(", "));
+      const metaHtml = [authorLabel, secondPart].filter((p) => p !== "").join(" · ");
+
+      suggestions.push({
+        kind: "recipe",
+        id: `search-opt-${optCounter}`,
+        titleHtml: highlightQueryHtml(rec.title, rawTokens),
+        badgeText: rec.tags[0] ?? "",
+        metaText: metaHtml,
+        url: rec.url,
+      });
+      optCounter += 1;
+    }
+
+    return suggestions;
+  };
+
   const applyFilter = (): void => {
     const rawQuery = searchInput.value.trim();
+    if (clearBtn !== null) {
+      clearBtn.hidden = searchInput.value === "";
+    }
+    if (grid === null) {
+      return;
+    }
+
     const query = normalizeSearchText(rawQuery);
     const tokens = query === "" ? [] : query.split(/\s+/).filter((t) => t.length > 0);
-
-    if (clearBtn !== null) {
-      clearBtn.hidden = rawQuery === "";
-    }
 
     let visibleCount = 0;
     for (const card of cards) {
@@ -723,7 +928,7 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
       emptyState.hidden = visibleCount > 0;
     }
     if (countBadge !== null) {
-      countBadge.textContent = UI_STRINGS[locale].recipesCount(visibleCount);
+      countBadge.textContent = strings.recipesCount(visibleCount);
     }
     for (const chip of tagChips) {
       const chipTag = chip.getAttribute("data-filter-tag") ?? "all";
@@ -737,6 +942,77 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
     }
   };
 
+  const renderAutocomplete = (forceOpenWhenEmpty: boolean): void => {
+    if (dropdown === null) {
+      return;
+    }
+    const raw = searchInput.value.trim();
+    if (raw === "" && !forceOpenWhenEmpty) {
+      closeAutocomplete();
+      return;
+    }
+
+    const suggestions = buildAutocompleteSuggestions(raw);
+    if (suggestions.length === 0) {
+      currentSuggestions = [];
+      activeIndex = -1;
+      dropdown.hidden = true;
+      dropdown.innerHTML = "";
+      searchInput.setAttribute("aria-expanded", "false");
+      searchInput.removeAttribute("aria-activedescendant");
+      if (emptyDropdown !== null) {
+        emptyDropdown.textContent = strings.noSearchResults;
+        emptyDropdown.hidden = false;
+      }
+      announceStatus(strings.noSearchResults);
+      return;
+    }
+
+    if (emptyDropdown !== null) {
+      emptyDropdown.hidden = true;
+      emptyDropdown.textContent = "";
+    }
+
+    currentSuggestions = suggestions;
+    activeIndex = -1;
+    dropdown.innerHTML = suggestions
+      .map((s, idx) => {
+        const badgeHtml =
+          s.badgeText !== ""
+            ? `<span class="search-dropdown-badge">${escapeHtml(s.badgeText)}</span>`
+            : "";
+        const metaRowHtml =
+          s.metaText !== "" ? `<span class="search-dropdown-meta">${s.metaText}</span>` : "";
+        return `<li id="${s.id}" class="search-dropdown-item" role="option" aria-selected="false" data-opt-index="${idx}"><span class="search-dropdown-row"><span class="search-dropdown-title">${s.titleHtml}</span>${badgeHtml}</span>${metaRowHtml}</li>`;
+      })
+      .join("");
+    dropdown.hidden = false;
+    searchInput.setAttribute("aria-expanded", "true");
+    searchInput.removeAttribute("aria-activedescendant");
+    announceStatus(strings.searchSuggestionsCount(suggestions.length));
+  };
+
+  const activateSuggestion = (suggestion: AutocompleteSuggestion): void => {
+    if (suggestion.kind === "tag" && grid !== null && suggestion.tagSlug !== undefined) {
+      activeTag = suggestion.tagSlug;
+      searchInput.value = "";
+      window.history.replaceState(null, "", suggestion.url);
+      closeAutocomplete();
+      applyFilter();
+      return;
+    }
+    closeAutocomplete();
+    window.location.assign(suggestion.url);
+  };
+
+  // Modifier shortcut Ctrl+K / Cmd+K (satisfies WCAG 2.1.4 by requiring a non-printing modifier key)
+  document.addEventListener("keydown", (event: KeyboardEvent) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      searchInput.focus();
+    }
+  });
+
   const urlParams = new URLSearchParams(window.location.search);
   const initialQuery = urlParams.get("query") ?? urlParams.get("q");
   if (initialQuery !== null && initialQuery.trim() !== "") {
@@ -749,19 +1025,125 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
   });
 
   searchInput.addEventListener("input", () => {
-    if (corpusMap === undefined) {
-      void ensureCorpus().then(applyFilter);
-    }
     applyFilter();
+    if (corpusMap === undefined) {
+      if (records.length > 0) {
+        renderAutocomplete(false);
+      }
+      void ensureCorpus().then(() => {
+        applyFilter();
+        if (document.activeElement === searchInput) {
+          renderAutocomplete(false);
+        }
+      });
+    } else {
+      renderAutocomplete(false);
+    }
   });
+
+  searchInput.addEventListener("keydown", (event: KeyboardEvent) => {
+    const isMenuOpen = dropdown !== null && !dropdown.hidden;
+    const isEmptyOpen = emptyDropdown !== null && !emptyDropdown.hidden;
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!isMenuOpen) {
+        const openAndSelectFirst = (): void => {
+          renderAutocomplete(true);
+          if (currentSuggestions.length > 0) {
+            setActiveSuggestion(0);
+          }
+        };
+        if (records.length === 0) {
+          void ensureCorpus().then(openAndSelectFirst);
+        } else {
+          openAndSelectFirst();
+        }
+      } else if (currentSuggestions.length > 0) {
+        const next = activeIndex < 0 ? 0 : (activeIndex + 1) % currentSuggestions.length;
+        setActiveSuggestion(next);
+      }
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!isMenuOpen) {
+        const openAndSelectLast = (): void => {
+          renderAutocomplete(true);
+          if (currentSuggestions.length > 0) {
+            setActiveSuggestion(currentSuggestions.length - 1);
+          }
+        };
+        if (records.length === 0) {
+          void ensureCorpus().then(openAndSelectLast);
+        } else {
+          openAndSelectLast();
+        }
+      } else if (currentSuggestions.length > 0) {
+        const prev = activeIndex <= 0 ? currentSuggestions.length - 1 : activeIndex - 1;
+        setActiveSuggestion(prev);
+      }
+    } else if (event.key === "Enter") {
+      if (isMenuOpen && activeIndex >= 0) {
+        const picked = currentSuggestions[activeIndex];
+        if (picked !== undefined) {
+          event.preventDefault();
+          activateSuggestion(picked);
+          return;
+        }
+      }
+      if (grid !== null) {
+        event.preventDefault();
+        closeAutocomplete();
+        applyFilter();
+      }
+    } else if (event.key === "Escape") {
+      if (isMenuOpen || isEmptyOpen) {
+        event.preventDefault();
+        closeAutocomplete();
+      } else if (searchInput.value !== "") {
+        event.preventDefault();
+        searchInput.value = "";
+        applyFilter();
+        closeAutocomplete();
+      }
+    } else if (event.key === "Tab") {
+      closeAutocomplete();
+    }
+  });
+
+  if (dropdown !== null) {
+    dropdown.addEventListener("mousedown", (event: MouseEvent) => {
+      // Keep focus on the combobox input so click fires reliably without premature blur
+      event.preventDefault();
+    });
+
+    dropdown.addEventListener("click", (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const optionEl = target?.closest<HTMLLIElement>("li[data-opt-index]") ?? null;
+      if (optionEl === null) {
+        return;
+      }
+      const idx = Number.parseInt(optionEl.getAttribute("data-opt-index") ?? "-1", 10);
+      const picked = currentSuggestions[idx];
+      if (picked !== undefined) {
+        activateSuggestion(picked);
+      }
+    });
+  }
 
   if (clearBtn !== null) {
     clearBtn.addEventListener("click", () => {
       searchInput.value = "";
+      closeAutocomplete();
       applyFilter();
       searchInput.focus();
     });
   }
+
+  document.addEventListener("click", (event: MouseEvent) => {
+    if (event.target instanceof Node && searchWrap !== null && !searchWrap.contains(event.target)) {
+      closeAutocomplete();
+    }
+  });
 
   for (const chip of tagChips) {
     chip.addEventListener("click", (event: MouseEvent) => {
@@ -774,6 +1156,7 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
       if (href !== null) {
         window.history.replaceState(null, "", href);
       }
+      closeAutocomplete();
       applyFilter();
     });
   }

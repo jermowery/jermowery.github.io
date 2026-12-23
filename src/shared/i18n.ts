@@ -19,6 +19,10 @@ export interface UiStrings {
   readonly searchPlaceholder: string;
   readonly searchSubmit: string;
   readonly searchClear: string;
+  readonly searchSuggestionsLabel: string;
+  readonly searchSuggestionsCount: (count: number) => string;
+  readonly searchCategoryBadge: string;
+  readonly searchIngredientMatchHint: string;
   readonly noSearchResults: string;
   readonly addRecipe: string;
   readonly allRecipes: string;
@@ -84,6 +88,11 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     searchPlaceholder: "Search recipes, ingredients, or authors...",
     searchSubmit: "Search",
     searchClear: "Clear search",
+    searchSuggestionsLabel: "Search suggestions",
+    searchSuggestionsCount: (n) =>
+      n === 1 ? "1 suggestion available." : `${n} suggestions available.`,
+    searchCategoryBadge: "Category",
+    searchIngredientMatchHint: "Matches ingredients or steps",
     noSearchResults: "No matching recipes found.",
     addRecipe: "+ Add Recipe",
     allRecipes: "All",
@@ -129,6 +138,11 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     searchPlaceholder: "Rezepte, Zutaten oder Autoren suchen...",
     searchSubmit: "Suchen",
     searchClear: "Suche löschen",
+    searchSuggestionsLabel: "Suchvorschläge",
+    searchSuggestionsCount: (n) =>
+      n === 1 ? "1 Vorschlag verfügbar." : `${n} Vorschläge verfügbar.`,
+    searchCategoryBadge: "Kategorie",
+    searchIngredientMatchHint: "Treffer in Zutaten oder Zubereitung",
     noSearchResults: "Keine passenden Rezepte gefunden.",
     addRecipe: "+ Rezept hinzufügen",
     allRecipes: "Alle",
@@ -174,6 +188,11 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     searchPlaceholder: "Buscar receitas, ingredientes ou autores...",
     searchSubmit: "Buscar",
     searchClear: "Limpar busca",
+    searchSuggestionsLabel: "Sugestões de busca",
+    searchSuggestionsCount: (n) =>
+      n === 1 ? "1 sugestão disponível." : `${n} sugestões disponíveis.`,
+    searchCategoryBadge: "Categoria",
+    searchIngredientMatchHint: "Encontrado nos ingredientes ou preparo",
     noSearchResults: "Nenhuma receita encontrada.",
     addRecipe: "+ Adicionar Receita",
     allRecipes: "Todas",

@@ -234,12 +234,14 @@ export function renderPageShell(opts: PageShellOptions): string {
               <circle cx="11" cy="11" r="7"></circle>
               <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
             </svg>
-            <input id="recipe-search-input" class="search-input" type="search" name="query" placeholder="${escapeHtml(strings.searchPlaceholder)}" autocomplete="off" />
+            <input id="recipe-search-input" class="search-input" type="text" inputmode="search" enterkeyhint="search" name="query" placeholder="${escapeHtml(strings.searchPlaceholder)}" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nav-search-results" />
             <button id="recipe-search-clear" class="search-clear-btn" type="button" aria-label="${escapeHtml(strings.searchClear)}" hidden>×</button>
             <button id="recipe-search-submit" class="search-submit-btn" type="submit">${escapeHtml(strings.searchSubmit)}</button>
           </div>
         </form>
-        <div id="nav-search-results" class="search-dropdown" hidden></div>
+        <ul id="nav-search-results" class="search-dropdown" role="listbox" aria-label="${escapeHtml(strings.searchSuggestionsLabel)}" hidden></ul>
+        <div id="nav-search-empty" class="search-dropdown search-dropdown-empty" hidden></div>
+        <div id="search-autocomplete-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
       </div>
       <div class="header-controls">
         <nav class="lang-switcher" aria-label="${escapeHtml(strings.languageNavLabel)}">
