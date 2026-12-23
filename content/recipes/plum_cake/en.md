@@ -26,7 +26,6 @@ featured_image: "./plum_cake_1.webp"
 - 1 1/2c flour
 - 1/2 Tbsp baking powder
 - 1 pinch salt
-- 1/2 cinnamon
 
 ### Plums
 
