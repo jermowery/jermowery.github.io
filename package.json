@@ -1,0 +1,26 @@
+{
+  "name": "mowery-dev-recipes",
+  "version": "2.0.0",
+  "description": "Multilingual, offline-capable family cookbook for mowery.dev",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
+    "build": "bun run scripts/build.ts",
+    "dev": "bun run scripts/dev.ts",
+    "sync": "bun run scripts/sync-content.ts",
+    "check:recipes": "bun run scripts/check-recipes.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/sw/tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "fix": "biome check --write .",
+    "test": "bun test",
+    "check": "biome check . && bun run typecheck && bun test && bun run check:recipes"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@resvg/resvg-wasm": "^2.6.2",
+    "@types/bun": "latest",
+    "typescript": "^5.8.2"
+  }
+}

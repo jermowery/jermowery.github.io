@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.bun/bin:$HOME/.nvm/versions/node/v26.11.1/bin:$PATH"
+
+echo "Running Biome auto-fixes, TypeScript checks, and tests..."
+bun x biome check --write --no-errors-on-unmatched .
+git update-index --again 2>/dev/null || true
+bun run typecheck
+bun test
+if [ -f scripts/check-recipes.ts ]; then
+  bun run check:recipes
+fi
