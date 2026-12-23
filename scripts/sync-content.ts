@@ -579,7 +579,27 @@ function convertImageToWebp(
     }
 
     const fallback = Bun.spawnSync(["cwebp", "-q", String(quality), srcPath, "-o", webpPath]);
-    return fallback.exitCode === 0 && existsSync(webpPath);
+    if (fallback.exitCode === 0 && existsSync(webpPath)) {
+      return true;
+    }
+
+    // Fallback to ffmpeg for formats cwebp may reject (such as GIF, AVIF, or BMP)
+    const ffmpegProc = Bun.spawnSync([
+      "ffmpeg",
+      "-y",
+      "-loglevel",
+      "error",
+      "-i",
+      srcPath,
+      "-vf",
+      `scale='min(${maxWidth},iw)':-2`,
+      "-frames:v",
+      "1",
+      "-quality",
+      String(quality),
+      webpPath,
+    ]);
+    return ffmpegProc.exitCode === 0 && existsSync(webpPath);
   } catch {
     return false;
   }
@@ -964,25 +984,75 @@ function cleanIssueFieldValue(raw: string | undefined): string {
   return trimmed;
 }
 
+const ISSUE_SECTION_CANONICAL_GROUPS: Readonly<Record<string, string>> = {
+  "recipe title": "title",
+  title: "title",
+  "name of recipe": "title",
+  "your name": "author",
+  author: "author",
+  "submitted by": "author",
+  chef: "author",
+  language: "language",
+  "recipe language": "language",
+  locale: "language",
+  servings: "servings",
+  yield: "servings",
+  portions: "servings",
+  tags: "tags",
+  categories: "tags",
+  "meal type": "tags",
+  "extra tags": "extra_tags",
+  "additional tags": "extra_tags",
+  description: "description",
+  "short description": "description",
+  summary: "description",
+  ingredients: "ingredients",
+  instructions: "instructions",
+  steps: "instructions",
+  directions: "instructions",
+  method: "instructions",
+  "notes & photos": "notes_photos",
+  "photos & notes": "notes_photos",
+  "notes and photos": "notes_photos",
+  "photos and notes": "notes_photos",
+  notes: "notes_photos",
+  photos: "notes_photos",
+};
+
 export function parseIssueFormSections(issueBody: string): ReadonlyMap<string, string> {
   const normalized = issueBody.replace(/\r\n/g, "\n");
   const sections = new Map<string, string>();
+  const seenCanonicalGroups = new Set<string>();
   const lines = normalized.split("\n");
 
   let currentHeading: string | undefined;
+  let currentGroup: string | undefined;
   let buffer: string[] = [];
 
   const flush = (): void => {
     if (currentHeading !== undefined) {
       sections.set(currentHeading, cleanIssueFieldValue(buffer.join("\n")));
+      if (currentGroup !== undefined) {
+        seenCanonicalGroups.add(currentGroup);
+      }
     }
   };
 
   for (const line of lines) {
     const headingMatch = /^###[ \t]+(.+?)[ \t]*$/.exec(line);
-    if (headingMatch !== null && headingMatch[1] !== undefined) {
+    const candidateHeading = headingMatch?.[1]?.trim().toLowerCase();
+    const candidateGroup =
+      candidateHeading !== undefined ? ISSUE_SECTION_CANONICAL_GROUPS[candidateHeading] : undefined;
+
+    if (
+      candidateHeading !== undefined &&
+      candidateGroup !== undefined &&
+      candidateGroup !== currentGroup &&
+      !seenCanonicalGroups.has(candidateGroup)
+    ) {
       flush();
-      currentHeading = headingMatch[1].trim().toLowerCase();
+      currentHeading = candidateHeading;
+      currentGroup = candidateGroup;
       buffer = [];
     } else if (currentHeading !== undefined) {
       buffer.push(line);
@@ -1086,6 +1156,103 @@ function extractIssueImages(text: string): readonly ExtractedIssueImage[] {
   return found;
 }
 
+function sanitizeMarkdownImageAlt(rawAlt: string, fallbackTitle: string): string {
+  const normalizeText = (val: string): string =>
+    val
+      .replace(/[\r\n]+/g, " ")
+      .replace(/\[/g, "(")
+      .replace(/\]/g, ")")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const cleaned = normalizeText(rawAlt);
+  if (cleaned.length > 0 && !/^(?:image|photo|picture)$/i.test(cleaned)) {
+    return cleaned;
+  }
+  const fallback = normalizeText(fallbackTitle);
+  return fallback.length > 0 ? fallback : "Recipe photo";
+}
+
+function neutralizeHugoShortcodeTokens(text: string): string {
+  return text.replaceAll("{{<", "{ {<").replaceAll("{{%", "{ {%");
+}
+
+function sanitizeIssueSubsectionText(
+  rawText: string,
+  redundantLabels: readonly string[],
+  fallbackTitle: string,
+): string {
+  if (rawText.trim().length === 0) {
+    return "";
+  }
+
+  // 1. Neutralize Hugo shortcode openers so pasted text never fails check-recipes.ts
+  let cleaned = neutralizeHugoShortcodeTokens(rawText);
+
+  // 2. Convert any pasted raw HTML <h1>..<h6> headings into ### Markdown subheadings
+  cleaned = cleaned.replace(
+    /<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi,
+    (_full, inner: string) =>
+      `\n### ${inner
+        .replace(/<[^>]+>/g, "")
+        .replace(/\s+/g, " ")
+        .trim()}\n`,
+  );
+
+  // 3. Normalize any remaining raw HTML <img> tags (drop failed private GitHub attachment tokens; convert external URLs to Markdown ![alt](url))
+  cleaned = cleaned.replace(/<img\b[^>]*\/?>/gi, (imgTag) => {
+    const srcMatch = /\bsrc=["']([^"']+)["']/i.exec(imgTag);
+    const src = srcMatch?.[1]?.trim() ?? "";
+    if (!/^https?:\/\//i.test(src) || /github\.com\/user-attachments\/assets\//i.test(src)) {
+      return "";
+    }
+    const altMatch = /\balt=["']([^"']*)["']/i.exec(imgTag);
+    const safeAlt = sanitizeMarkdownImageAlt(altMatch?.[1] ?? "", fallbackTitle);
+    return `![${safeAlt}](${src})`;
+  });
+
+  // 4. Normalize Markdown heading levels inside subsections (### or #### under ## section headings) and strip a redundant leading section header
+  const redundantSet = new Set(redundantLabels.map((l) => l.toLowerCase()));
+  const rawLines = cleaned.split("\n");
+  const normalizedLines: string[] = [];
+  let sawContent = false;
+
+  for (const line of rawLines) {
+    const trimmed = line.trim();
+    if (!sawContent && trimmed.length === 0) {
+      continue;
+    }
+    if (!sawContent) {
+      const bareHeading = trimmed
+        .replace(/^#{1,6}\s+/, "")
+        .replace(/:+\s*$/, "")
+        .trim()
+        .toLowerCase();
+      if (redundantSet.has(bareHeading)) {
+        sawContent = true;
+        continue;
+      }
+      sawContent = true;
+    }
+
+    const mdHeadingMatch = /^(#{1,6})[ \t]+(.+?)[ \t]*$/.exec(trimmed);
+    if (
+      mdHeadingMatch !== null &&
+      mdHeadingMatch[1] !== undefined &&
+      mdHeadingMatch[2] !== undefined
+    ) {
+      const hashes = mdHeadingMatch[1].length;
+      const clampedHashes = hashes <= 3 ? 3 : 4;
+      normalizedLines.push(`${"#".repeat(clampedHashes)} ${mdHeadingMatch[2]}`);
+      continue;
+    }
+
+    normalizedLines.push(line);
+  }
+
+  return normalizedLines.join("\n").trim();
+}
+
 function rewriteInlineIssueImages(
   text: string,
   urlToLocal: ReadonlyMap<string, { readonly localPath: string; readonly alt: string }>,
@@ -1101,9 +1268,7 @@ function rewriteInlineIssueImages(
       if (mapped === undefined) {
         return full;
       }
-      const trimmedAlt = rawAlt.trim();
-      const finalAlt =
-        trimmedAlt.length > 0 && trimmedAlt.toLowerCase() !== "image" ? trimmedAlt : mapped.alt;
+      const finalAlt = sanitizeMarkdownImageAlt(rawAlt, mapped.alt);
       return `![${finalAlt}](${mapped.localPath})`;
     },
   );
@@ -1116,8 +1281,7 @@ function rewriteInlineIssueImages(
         return full;
       }
       const altAttr = /\balt=["']([^"']*)["']/i.exec(full);
-      const rawAlt = (altAttr?.[1] ?? "").trim();
-      const finalAlt = rawAlt.length > 0 && rawAlt.toLowerCase() !== "image" ? rawAlt : mapped.alt;
+      const finalAlt = sanitizeMarkdownImageAlt(altAttr?.[1] ?? "", mapped.alt);
       return `![${finalAlt}](${mapped.localPath})`;
     },
   );
@@ -1365,8 +1529,7 @@ export async function ingestRecipeIssue(options: IngestIssueOptions): Promise<In
           const webpDestPath = join(recipeDir, webpFilename);
           if (convertImageToWebp(tmpInputPath, webpDestPath, 1200, 80)) {
             const localRelPath = `./${webpFilename}`;
-            const cleanAlt =
-              img.alt.length > 0 && img.alt.toLowerCase() !== "image" ? img.alt : title;
+            const cleanAlt = sanitizeMarkdownImageAlt(img.alt, title);
             urlToLocal.set(img.url, { localPath: localRelPath, alt: cleanAlt });
             savedImageRelPaths.push(localRelPath);
             photoIndex += 1;
@@ -1386,21 +1549,33 @@ export async function ingestRecipeIssue(options: IngestIssueOptions): Promise<In
   const headings = SECTION_HEADINGS_BY_LOCALE[locale];
   const bodyBlocks: string[] = [];
 
-  const ingredientsWithPhotos = rewriteInlineIssueImages(rawIngredients, urlToLocal);
+  const ingredientsWithPhotos = sanitizeIssueSubsectionText(
+    rewriteInlineIssueImages(rawIngredients, urlToLocal),
+    ["ingredients", "zutaten", "ingredientes"],
+    title,
+  );
   if (ingredientsWithPhotos.trim().length > 0) {
     bodyBlocks.push(
       `## ${headings.ingredients}\n\n${formatIngredientsMarkdown(ingredientsWithPhotos)}`,
     );
   }
 
-  const instructionsWithPhotos = rewriteInlineIssueImages(rawInstructions, urlToLocal);
+  const instructionsWithPhotos = sanitizeIssueSubsectionText(
+    rewriteInlineIssueImages(rawInstructions, urlToLocal),
+    ["instructions", "steps", "directions", "method", "zubereitung", "modo de preparo"],
+    title,
+  );
   if (instructionsWithPhotos.trim().length > 0) {
     bodyBlocks.push(
       `## ${headings.instructions}\n\n${formatInstructionsMarkdown(instructionsWithPhotos)}`,
     );
   }
 
-  const cleanedNotes = stripUploadedImageTokensFromNotes(rawNotesPhotos, urlToLocal);
+  const cleanedNotes = sanitizeIssueSubsectionText(
+    stripUploadedImageTokensFromNotes(rawNotesPhotos, urlToLocal),
+    ["notes", "notes & photos", "photos & notes", "hinweise", "notas"],
+    title,
+  );
   if (cleanedNotes.length > 0) {
     bodyBlocks.push(`## ${headings.notes}\n\n${cleanedNotes}`);
   }
@@ -1753,10 +1928,39 @@ export async function translateRecipes(
           markdownBody: sourceDoc.body.trim(),
         });
 
-        const cleanTranslatedBody = translated.markdownBody.replace(/\r\n/g, "\n").trim();
-        if (cleanTranslatedBody.length === 0) {
+        const rawTranslatedBody = translated.markdownBody.replace(/\r\n/g, "\n").trim();
+        if (rawTranslatedBody.length === 0) {
           throw new Error("Translated markdownBody was empty.");
         }
+
+        // Repair any hallucinated/translated local image paths & neutralize Hugo shortcode tokens
+        const sourceLocalRefs: string[] = [];
+        for (const m of sourceDoc.body.matchAll(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+          const ref = m[1];
+          if (ref !== undefined && !/^https?:\/\//i.test(ref) && !ref.startsWith("/")) {
+            sourceLocalRefs.push(ref);
+          }
+        }
+        let localImgIdx = 0;
+        const cleanTranslatedBody = neutralizeHugoShortcodeTokens(rawTranslatedBody)
+          .replace(
+            /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
+            (_full, rawAlt: string, rawRef: string) => {
+              const safeAlt = sanitizeMarkdownImageAlt(rawAlt, translated.title || sourceTitle);
+              if (/^https?:\/\//i.test(rawRef) || rawRef.startsWith("/")) {
+                return `![${safeAlt}](${rawRef})`;
+              }
+              const idx = localImgIdx;
+              localImgIdx += 1;
+              const cleanDiskName = rawRef.replace(/^\.\//, "");
+              if (sourceLocalRefs.includes(rawRef) || existsSync(join(recipeDir, cleanDiskName))) {
+                return `![${safeAlt}](${rawRef})`;
+              }
+              const fallbackRef = sourceLocalRefs[idx] ?? sourceLocalRefs[0];
+              return fallbackRef !== undefined ? `![${safeAlt}](${fallbackRef})` : "";
+            },
+          )
+          .trim();
 
         const translatedTitle = translated.title.trim() || sourceTitle;
         const translatedDesc = (translated.description ?? "").trim();

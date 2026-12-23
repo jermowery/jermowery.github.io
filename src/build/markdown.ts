@@ -50,6 +50,41 @@ function isExplicitIngredientsHeading(headingText: string): boolean {
   );
 }
 
+function normalizeRenderedRecipeBodyHtml(html: string, fallbackAlt: string): string {
+  // 1. Clamp ALL heading tags (including raw inline HTML <h1>..<h6>) to sequential <h2>..<h4> levels
+  let prevHeadingLevel = 1; // Page title <h1> is level 1
+  const normalizedHeadings = html.replace(
+    /<h([1-6])(\b[^>]*)>([\s\S]*?)<\/h\1>/gi,
+    (_full, rawLvl: string, attrs: string, inner: string) => {
+      const requested = Number.parseInt(rawLvl, 10);
+      const clampedRequested = requested <= 1 ? 2 : Math.min(Math.max(requested, 2), 4);
+      const safeLevel = Math.min(clampedRequested, prevHeadingLevel + 1);
+      prevHeadingLevel = safeLevel;
+      return `<h${safeLevel}${attrs}>${inner}</h${safeLevel}>`;
+    },
+  );
+
+  // 2. Guarantee every <img> tag (including raw HTML <img>) carries a double-quoted alt="..." attribute
+  const safeFallback = escapeHtml(fallbackAlt.trim() || "recipe photo");
+  return normalizedHeadings.replace(/<img\b[^>]*>/gi, (imgTag) => {
+    if (/\balt="[^"]*"/i.test(imgTag)) {
+      return imgTag;
+    }
+    const singleQuoted = /\balt='([^']*)'/i.exec(imgTag);
+    if (singleQuoted !== null && singleQuoted[1] !== undefined) {
+      const val = singleQuoted[1].trim();
+      const normalizedAlt =
+        val !== "" && val.toLowerCase() !== "image" ? escapeHtml(val) : safeFallback;
+      return imgTag.replace(/\balt='[^']*'/i, `alt="${normalizedAlt}"`);
+    }
+    const closingSlash = /\/>\s*$/.test(imgTag);
+    if (closingSlash) {
+      return imgTag.replace(/\s*\/>\s*$/, ` alt="${safeFallback}" />`);
+    }
+    return imgTag.replace(/>\s*$/, ` alt="${safeFallback}">`);
+  });
+}
+
 export function renderRecipeMarkdown(slug: string, markdownBody: string): RenderedRecipeMarkdown {
   let currentHeading = "";
   let skipIngredientsInSection = false;
@@ -173,13 +208,16 @@ export function renderRecipeMarkdown(slug: string, markdownBody: string): Render
     },
   });
 
+  const fallbackAlt = slug.replace(/[-_]+/g, " ");
+  const normalizedHtml = normalizeRenderedRecipeBodyHtml(rawHtml, fallbackAlt);
+
   const finalInstructions =
     schemaInstructions.length > 0 ? schemaInstructions : proseParagraphs.slice(0, 12);
 
-  const plainText = stripHtmlTags(rawHtml).replace(/\s+/g, " ").trim();
+  const plainText = stripHtmlTags(normalizedHtml).replace(/\s+/g, " ").trim();
 
   return {
-    html: rawHtml,
+    html: normalizedHtml,
     plainText,
     ...(firstParagraphText !== undefined ? { firstParagraphText } : {}),
     ...(firstHeadingTitle !== undefined ? { firstHeadingTitle } : {}),

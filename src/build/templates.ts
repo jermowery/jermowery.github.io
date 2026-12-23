@@ -516,7 +516,7 @@ export function renderRecipeDetailPage(options: {
         <div id="kitchen-live-status" class="sr-only" aria-live="polite"></div>
       </div>
 
-      <div id="recipe-content" class="recipe-body" data-recipe-slug="${escapeHtml(recipe.slug)}">
+      <div id="recipe-content" class="recipe-body" data-recipe-slug="${escapeHtml(recipe.slug)}"${recipe.sourceLocale !== locale ? ` lang="${UI_STRINGS[recipe.sourceLocale].htmlLang}"` : ""}>
         ${bodyColumnsHtml}
       </div>
     </article>

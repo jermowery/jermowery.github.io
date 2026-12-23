@@ -13,7 +13,7 @@ describe("migrated recipe catalog & full static build", () => {
     expect(errors).toEqual([]);
 
     const groups = loadAllRecipes(join(projectRoot, "content", "recipes"));
-    expect(groups.length).toBe(49);
+    expect(groups.length).toBeGreaterThanOrEqual(49);
 
     // Heading-less / custom-heading recipes still extract structured ingredients
     const lauraBread = groups.find((g) => g.slug === "banana_bread_laura");
@@ -28,8 +28,10 @@ describe("migrated recipe catalog & full static build", () => {
   });
 
   test("builds complete static output with SEO, social cards, PWA offline bundle, and preserved CNAME/assetlinks", async () => {
+    const expectedRecipeCount = loadAllRecipes(join(projectRoot, "content", "recipes")).length;
     const stats = await buildSite(projectRoot);
-    expect(stats.recipeCount).toBe(49);
+    expect(stats.recipeCount).toBe(expectedRecipeCount);
+    expect(stats.recipeCount).toBeGreaterThanOrEqual(49);
     expect(stats.htmlPagesWritten).toBeGreaterThan(150);
 
     const distDir = join(projectRoot, "dist");
@@ -69,12 +71,12 @@ describe("migrated recipe catalog & full static build", () => {
     expect(existsSync(cardPngPath)).toBe(true);
     expect(Bun.file(cardPngPath).size).toBeLessThan(160_000);
 
-    // Verify PWA files & offline bundle covering all 3 locales (49 * 3 = 147 entries)
+    // Verify PWA files & offline bundle covering all 3 locales (recipeCount * 3 entries)
     expect(existsSync(join(distDir, "sw.js"))).toBe(true);
     expect(existsSync(join(distDir, "offline-shell.html"))).toBe(true);
     const offlineJson = JSON.parse(readFileSync(join(distDir, "recipes-offline.json"), "utf8")) as {
       recipes: unknown[];
     };
-    expect(offlineJson.recipes.length).toBe(147);
+    expect(offlineJson.recipes.length).toBe(stats.recipeCount * 3);
   }, 25_000);
 });

@@ -124,6 +124,7 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     "/recipes/sues_focaccia/",
     "/recipes/flan/",
     "/de/recipes/fondue/",
+    "/de/recipes/waffles/",
     "/pt-br/",
   ] as const;
 

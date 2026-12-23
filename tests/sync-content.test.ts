@@ -1,7 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { chromium } from "playwright";
+import { buildSite } from "../scripts/build.ts";
+import { validateRepositoryContent } from "../scripts/check-recipes.ts";
 import {
   type FetchLike,
   type TranslationRequest,
@@ -11,6 +23,9 @@ import {
   parseAndHealRecipeMarkdown,
   translateRecipes,
 } from "../scripts/sync-content.ts";
+
+const repoRoot = resolve(import.meta.dir, "..");
+const axeSource = readFileSync(join(repoRoot, "node_modules", "axe-core", "axe.min.js"), "utf8");
 
 // Valid 1x1 RGB PNG fixture (68 bytes) for exercising real cwebp conversions
 const TINY_PNG_BYTES = Uint8Array.from(
@@ -432,4 +447,265 @@ describe("translateRecipes & ai_body_hash human-override invariant", () => {
     expect(existsSync(join(cakeDir, "de.md"))).toBe(true);
     expect(existsSync(join(cakeDir, "pt-BR.md"))).toBe(false);
   });
+});
+
+describe("end-to-end GitHub Issue pipeline against full build, static checks, and axe-core", () => {
+  test("ingests torture-test English & German GitHub Issues on top of the 49-recipe repo, builds all 51 recipes, passes check:recipes, and passes real-browser axe-core", async () => {
+    const tempProject = createTempDir("mowery-e2e-issue-project-");
+
+    // Stage a full working copy of content/recipes, static/, src/, and symlinked node_modules + .cache
+    mkdirSync(join(tempProject, "content"), { recursive: true });
+    cpSync(join(repoRoot, "content", "recipes"), join(tempProject, "content", "recipes"), {
+      recursive: true,
+    });
+    cpSync(join(repoRoot, "static"), join(tempProject, "static"), { recursive: true });
+    cpSync(join(repoRoot, "src"), join(tempProject, "src"), { recursive: true });
+    symlinkSync(join(repoRoot, "node_modules"), join(tempProject, "node_modules"));
+    if (existsSync(join(repoRoot, ".cache"))) {
+      mkdirSync(join(tempProject, ".cache"), { recursive: true });
+      cpSync(join(repoRoot, ".cache"), join(tempProject, ".cache"), { recursive: true });
+    }
+
+    const tempRecipesRoot = join(tempProject, "content", "recipes");
+
+    // Mock attachment fetcher: first attachment succeeds with PNG bytes; second attachment returns 404
+    const mockIssueFetch: FetchLike = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("good-attachment")) {
+        return new Response(TINY_PNG_BYTES, {
+          status: 200,
+          headers: { "content-type": "image/png" },
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    // Issue #1 (Trusted path): Messy real-world user input with:
+    // - Brackets, quotes, ampersand, and colon in title
+    // - Nested `### For the Cake` & `### For the Frosting` subheadings inside Ingredients & Instructions
+    // - Redundant leading `Ingredients:` and `Instructions:` headers
+    // - Raw HTML `<h1>` and `<h5>` tags, raw `<img width="800" src="...">` GitHub attachment, broken attachment, and Hugo-like `{{<` braces
+    const messyEnglishIssue = [
+      "### Recipe Title",
+      "",
+      'Grandma\'s [Famous] "Spiced Apple & Walnut" Cake: Holiday Edition',
+      "",
+      "### Your Name",
+      "",
+      'Auntie Marge & "Uncle" Bob',
+      "",
+      "### Language",
+      "",
+      "English (en)",
+      "",
+      "### Servings",
+      "",
+      "12 slices",
+      "",
+      "### Tags",
+      "",
+      "- [X] dessert",
+      "- [x] family",
+      "- [ ] soup",
+      "",
+      "### Short Description",
+      "",
+      "Warm spiced apple cake with cream cheese frosting & toasted walnuts.",
+      "",
+      "### Ingredients",
+      "",
+      "Ingredients:",
+      "### For the Cake",
+      "2 cups flour",
+      "1 1/2 tsp cinnamon",
+      "3 tart apples, diced",
+      "",
+      "### For the Frosting",
+      "1 cup powdered sugar",
+      "2 tbsp butter",
+      "",
+      "### Instructions",
+      "",
+      "## Instructions",
+      "### Cake Batter",
+      "Preheat oven to 350°F.",
+      "Fold diced apples into the spiced flour mixture.",
+      "<h5>Frosting Step</h5>",
+      "Beat butter and powdered sugar until fluffy.",
+      "",
+      "### Notes & Photos",
+      "",
+      "<h1>Family Tip</h1>",
+      "Store covered for 3 days. Avoid {{< raw shortcode >}} glitches!",
+      '<img width="1170" height="878" alt="Image" src="https://github.com/user-attachments/assets/good-attachment-1111" />',
+      '<img width="600" src="https://github.com/user-attachments/assets/broken-attachment-404" />',
+    ].join("\n");
+
+    const ingestedEn = await ingestRecipeIssue({
+      recipesRoot: tempRecipesRoot,
+      issueBody: messyEnglishIssue,
+      date: "2026-12-22",
+      fetchImpl: mockIssueFetch,
+    });
+
+    // Verify nested `### For the Frosting` was NOT truncated by parseIssueFormSections!
+    const savedEnMd = readFileSync(ingestedEn.filePath, "utf8");
+    expect(savedEnMd).toContain("### For the Cake");
+    expect(savedEnMd).toContain("### For the Frosting");
+    expect(savedEnMd).toContain("- 1 cup powdered sugar");
+    expect(savedEnMd).not.toContain("{{<");
+    expect(savedEnMd).not.toContain("broken-attachment-404");
+
+    // Simulate translation where LLM accidentally translates `./photo-1.webp` -> `./foto-1.webp`
+    await translateRecipes(tempRecipesRoot, {
+      translator: async (req) => {
+        if (req.slug !== ingestedEn.slug) {
+          return {
+            title: req.title,
+            description: req.description,
+            markdownBody: req.markdownBody,
+          };
+        }
+        return {
+          title:
+            req.targetLocale === "de"
+              ? "Omas Gewürzter Apfel-Walnuss-Kuchen"
+              : "Bolo de Maçã com Nozes da Vovó",
+          description: req.description,
+          markdownBody: req.markdownBody.replace("./photo-1.webp", "./foto-1.webp"),
+        };
+      },
+    });
+
+    // Verify hallucinated `./foto-1.webp` was automatically repaired back to `./photo-1.webp`!
+    const savedDeMd = readFileSync(join(tempRecipesRoot, ingestedEn.slug, "de.md"), "utf8");
+    expect(savedDeMd).toContain("(./photo-1.webp)");
+    expect(savedDeMd).not.toContain("foto-1.webp");
+
+    // Issue #2 (External contributor PR path with `--no-translate` in Deutsch):
+    const externalGermanIssue = [
+      "### Recipe Title",
+      "",
+      "Schwäbischer Kartoffelsalat",
+      "",
+      "### Your Name",
+      "",
+      "Moritz",
+      "",
+      "### Language",
+      "",
+      "Deutsch (de)",
+      "",
+      "### Servings",
+      "",
+      "6",
+      "",
+      "### Tags",
+      "",
+      "- [x] lunch",
+      "- [x] dinner",
+      "",
+      "### Short Description",
+      "",
+      "Warm potato salad dressed with hot broth, vinegar, and mustard.",
+      "",
+      "### Ingredients",
+      "",
+      "1 kg festkochende Kartoffeln",
+      "250 ml heiße Fleischbrühe",
+      "3 EL Essig",
+      "",
+      "### Instructions",
+      "",
+      "Kartoffeln kochen, pellen und noch warm in Scheiben schneiden.",
+      "Heiße Brühe und Essig darübergeben und ziehen lassen.",
+      "",
+      "### Notes & Photos",
+      "",
+      "_No response_",
+    ].join("\n");
+
+    const ingestedDeOnly = await ingestRecipeIssue({
+      recipesRoot: tempRecipesRoot,
+      issueBody: externalGermanIssue,
+      date: "2026-12-22",
+    });
+    await healRecipesDirectory(tempRecipesRoot);
+
+    // Build all 51 recipes (49 existing + 2 issue-ingested) and run check-recipes static HTML audit!
+    const stats = await buildSite(tempProject);
+    expect(stats.recipeCount).toBe(51);
+
+    const validationErrors = validateRepositoryContent(tempProject);
+    expect(validationErrors).toEqual([]);
+
+    // Verify real-browser axe-core WCAG 2.2 AA + target-size passes on the newly generated Issue pages!
+    const distDir = join(tempProject, "dist");
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const url = new URL(req.url);
+        const rel = url.pathname.replace(/^\/+/, "");
+        const candidate =
+          rel === "" || rel.endsWith("/")
+            ? join(distDir, rel, "index.html")
+            : existsSync(join(distDir, rel))
+              ? join(distDir, rel)
+              : join(distDir, rel, "index.html");
+        if (!existsSync(candidate)) {
+          return new Response("Not Found", { status: 404 });
+        }
+        return new Response(Bun.file(candidate));
+      },
+    });
+
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await context.route("https://www.googletagmanager.com/**", (route) =>
+        route.fulfill({ status: 204, body: "" }),
+      );
+      const page = await context.newPage();
+
+      for (const route of [
+        `/recipes/${ingestedEn.slug}/`,
+        `/de/recipes/${ingestedEn.slug}/`,
+        `/de/recipes/${ingestedDeOnly.slug}/`,
+        `/recipes/${ingestedDeOnly.slug}/`, // English fallback shell wrapping German recipe (WCAG 3.1.2 lang="de")
+      ]) {
+        await page.goto(`http://127.0.0.1:${server.port}${route}`, {
+          waitUntil: "domcontentloaded",
+        });
+        await page.addScriptTag({ content: axeSource });
+        const violations = await page.evaluate(async () => {
+          const axeGlobal = (
+            globalThis as unknown as {
+              axe: {
+                run: (
+                  ctx: Document,
+                  opts: unknown,
+                ) => Promise<{ violations: Array<{ id: string; description: string }> }>;
+              };
+            }
+          ).axe;
+          const res = await axeGlobal.run(document, {
+            runOnly: {
+              type: "tag",
+              values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
+            },
+            rules: { "target-size": { enabled: true } },
+          });
+          return res.violations.map((v) => `${v.id}: ${v.description}`);
+        });
+        expect(violations).toEqual([]);
+      }
+
+      // Confirm WCAG 3.1.2 lang="de" on fallback English route wrapping the German-only recipe
+      expect(await page.getAttribute("#recipe-content", "lang")).toBe("de");
+      await context.close();
+    } finally {
+      await browser.close();
+      server.stop(true);
+    }
+  }, 35_000);
 });

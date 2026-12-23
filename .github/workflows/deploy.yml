@@ -50,8 +50,10 @@ jobs:
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issues' &&
-        contains(github.event.issue.labels.*.name, 'new-recipe') &&
-        (github.event.action == 'opened' ||
+        ((github.event.action == 'opened' &&
+          (contains(github.event.issue.labels.*.name, 'new-recipe') ||
+            (contains(github.event.issue.body, '### Ingredients') &&
+              contains(github.event.issue.body, '### Instructions')))) ||
           (github.event.action == 'labeled' && github.event.label.name == 'new-recipe')))
     runs-on: ubuntu-latest
     permissions:
@@ -105,6 +107,11 @@ jobs:
           fi
 
           if [[ "$AUTHOR_ASSOC" == "OWNER" || "$AUTHOR_ASSOC" == "MEMBER" || "$AUTHOR_ASSOC" == "COLLABORATOR" ]]; then
+            if git log --grep="add recipe from issue #${ISSUE_NUMBER}$" -n 1 --format=%H | grep -q .; then
+              echo "Issue #$ISSUE_NUMBER was already ingested on main; skipping duplicate run."
+              echo "active=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "active=true" >> "$GITHUB_OUTPUT"
             echo "trusted=true" >> "$GITHUB_OUTPUT"
           else
@@ -128,6 +135,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           bun run scripts/sync-content.ts
+          bun run build && bun run check
           if [[ -n "$(git status --porcelain content/)" ]]; then
             git add content/
             git commit -m "feat(recipe): add recipe from issue #${ISSUE_NUMBER}"
@@ -147,7 +155,7 @@ jobs:
           BRANCH="recipe/issue-${ISSUE_NUMBER}"
           git checkout -b "$BRANCH"
           bun run scripts/sync-content.ts --no-translate
-          bun run check && bun run build
+          bun run build && bun run check
           git add content/
           git commit -m "feat(recipe): add recipe from issue #${ISSUE_NUMBER}"
           git push -u origin "$BRANCH"
@@ -164,6 +172,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           bun run scripts/sync-content.ts
+          bun run build && bun run check
           if [[ -n "$(git status --porcelain content/)" ]]; then
             git add content/
             git commit -m "chore(content): normalize recipes and update translations"
@@ -185,9 +194,9 @@ jobs:
             echo "comment_issue=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Validate recipes, typecheck, test, and build static site
+      - name: Build and verify final static site artifact
         if: steps.flow.outputs.should_deploy == 'true'
-        run: bun run check && bun run build
+        run: bun run build && bun run check
 
       - name: Configure GitHub Pages
         if: steps.flow.outputs.should_deploy == 'true'

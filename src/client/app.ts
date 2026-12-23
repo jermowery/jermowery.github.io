@@ -868,7 +868,7 @@ async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
           </div>
           <div id="kitchen-live-status" class="sr-only" aria-live="polite"></div>
         </div>
-        <div id="recipe-content" class="recipe-body" data-recipe-slug="${escapeHtml(entry.slug)}">
+        <div id="recipe-content" class="recipe-body" data-recipe-slug="${escapeHtml(entry.slug)}"${entry.translationStatus === "fallback" && entry.translatedFrom !== undefined && entry.translatedFrom !== locale ? ` lang="${UI_STRINGS[entry.translatedFrom].htmlLang}"` : ""}>
           ${entry.htmlBody}
         </div>
       </article>
