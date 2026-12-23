@@ -1,96 +1,90 @@
-# jermowery.github.io / mowery.dev
+# mowery.dev Recipes
 
-This repo contains the source code to build jermowery.github.io / [mowery.dev](https://mowery.dev). This uses
-Hugo with the ananke theme and the hugo-notice theme.
+This repository builds the family and friends cookbook at [mowery.dev](https://mowery.dev), available in English, German, and Brazilian Portuguese.
 
-## Adding a new recipe
+## How to add or edit a recipe
 
-To add a new recipe
-[add a markdown file to content/recipes](https://github.com/jermowery/jermowery.github.io/new/main/content/recipes).
+You do not need to install anything on your computer to share a recipe. Pick whichever method below feels easier.
 
-- The file name must end with `.md`
-- At the top of the file you must include front matter, metadata about this recipe.
-  - Required fields
-    - `title`: The name of this recipe, shows as the title of the page
-    - `date`: Today's date. shows in the recipe
-    - `author`: The name of the author
-    - `description`: A one-line description of what this recipe is
-    - `tags`: A list of the tags for this recipe, can be anything but is usually the intended meal like `"breakfast"`
-  - Optional fields
-    - `images`: A list of relevant images, can be URL or a relative path to a file, see below for more information on adding images
-  - Example
-    - ```
-        ---
-        title: "Banana Bread (Grandma Lonergan's)"
-        date: 2020-07-18
-        author: Matt Johnson
-        description: "A cherished family banana bread recipe"
-        tags: [
-            "bread",
-            "family",
-            "breakfast",
-            "dessert",
-        ]
-        ---
-      ```
-- After this, add the details for the recipe, it is typical to include a section that lists the ingredients in the order they are used and then a section that lists the steps
+### Option A: Fill out the recipe form (easiest)
 
-  - Example
+1. Open the **[Submit a New Recipe form](https://github.com/jermowery/jermowery.github.io/issues/new?template=add-recipe.yml)**.
+2. Fill in the recipe title, your name, the ingredients, and the steps.
+3. Have a photo? Drag and drop (or paste) it straight into the **Notes & Photos** box.
+4. Click **Submit new issue**.
 
-    - ```
-      ## Ingredients
-      * 1 whole lobster
-      * 8 angry bears
-      * $12 in pennies
-      * ...
+GitHub formats your recipe, optimizes any photos, translates it into the other languages, and publishes it to [mowery.dev](https://mowery.dev) in about two minutes. When it finishes, it replies on your submission with the live link.
 
-      ## Instructions
-      1. Preheat the oven to 5000 Kelvin
-      2. In a mixing bowl whisk together the lobster and the bears
-      3. ...
-      ```
+### Option B: Edit or add a Markdown file on GitHub
 
-### Adding images
+Every recipe lives in its own folder inside [`content/recipes/`](https://github.com/jermowery/jermowery.github.io/tree/main/content/recipes):
 
-Adding an images to your recipe makes the images appear when sharing a link to the recipe.
+- `en.md` — English
+- `de.md` — German (`Deutsch`)
+- `pt-BR.md` — Brazilian Portuguese (`Português`)
 
-To add an image do the following:
+**To fix or update an existing recipe:** click **Edit on GitHub** at the bottom of any recipe page on [mowery.dev](https://mowery.dev), edit the text, and commit your change.
 
-1. [Add the image to the images directory at content/recipes/images](https://github.com/jermowery/jermowery.github.io/upload/main/content/recipes/images)
-2. In the front matter of your recipe `.md` file, create an `images` field and add a link to your image:
-   ```diff
-   ---
-   title: "Banana Bread (Grandma Lonergan's)"
-   date: 2020-07-18
-   author: Matt Johnson
-   description: "A cherished family banana bread recipe"
-   tags: [
-     "bread",
-     "family",
-     "breakfast",
-     "dessert",
-   ]
-   + images: [
-   +   "/recipes/images/my_image.webp
-   + ]
-    ---
-   ```
-3. (optional) You can set the `featured_image` field to one of your images to have it appear at the top of the page
-   ```diff
-   ---
-   title: "Banana Bread (Grandma Lonergan's)"
-   date: 2020-07-18
-   author: Matt Johnson
-   description: "A cherished family banana bread recipe"
-   tags: [
-     "bread",
-     "family",
-     "breakfast",
-     "dessert",
-   ]
-   images: [
-     "/recipes/images/my_image.webp
-   ]
-   + featured_image: "/recipes/images/my_image.webp"
-   ---
-   ```
+**To add a new recipe by hand:** create a new file at `content/recipes/<recipe_name>/en.md` (use lowercase letters and underscores for `<recipe_name>`, like `grandmas_apple_pie`) and paste the template below:
+
+```markdown
+---
+title: "Banana Bread (Grandma Lonergan's)"
+author: "Matt Johnson"
+date: 2020-07-18
+description: "A family banana bread recipe with cinnamon."
+servings: 8
+tags:
+  - bread
+  - breakfast
+  - dessert
+  - family
+---
+
+## Ingredients
+
+- 2 cups flour
+- 1 tsp baking soda
+- 1/2 tsp salt
+- 1 1/2 cups mashed overripe bananas
+- 1/2 cup sugar
+- 2 eggs
+
+## Instructions
+
+1. Preheat the oven to 325°F and lightly grease a 9x5 loaf pan.
+2. Whisk the dry ingredients together in a large bowl.
+3. Mix the bananas, sugar, and eggs in a second bowl, then stir into the flour mixture just until moistened.
+4. Bake for 60-70 minutes until a toothpick inserted in the center comes out clean.
+```
+
+**Adding photos to a folder:** upload any `.jpg`, `.png`, or `.webp` photo into the same `content/recipes/<recipe_name>/` folder (for example, `photo.jpg`). You can include it in the recipe body as `![Banana bread](./photo.jpg)` — GitHub automatically converts `.jpg` and `.png` files to `.webp` and updates the file link for you. If you drop a photo into the folder without linking it in the text, the site still uses it as the recipe's top photo and social preview image.
+
+**How translations work:** write in English (`en.md`), German (`de.md`), or Portuguese (`pt-BR.md`). The build translates the missing languages automatically. If you ever edit an automatically translated file yourself, your wording becomes permanent and the translator will never overwrite it.
+
+---
+
+## Local development
+
+Requires [Bun](https://bun.sh/) `1.4.3`, plus `cwebp` (`webp`) and `ffmpeg` on your `PATH` for image conversion and OpenGraph social cards.
+
+```bash
+# Install dependencies
+bun install
+
+# Build and start local preview server
+bun run dev
+
+# Run Biome lint/format check, TypeScript checks, unit tests, and recipe validation
+bun run check
+
+# Build static production site into dist/
+bun run build
+
+# Normalize recipe folders/frontmatter and update missing translations
+bun run sync
+```
+
+### Automatic translations (`GEMINI_API_KEY`)
+
+In GitHub Actions, set the `GEMINI_API_KEY` repository secret so [`scripts/sync-content.ts`](./scripts/sync-content.ts) can translate new or updated recipes with Gemini (`gemini-helium` by default, configurable via `GEMINI_MODEL`). Translation errors or a missing `GEMINI_API_KEY` never fail the build; untranslated locales fall back to the original recipe language until translated.

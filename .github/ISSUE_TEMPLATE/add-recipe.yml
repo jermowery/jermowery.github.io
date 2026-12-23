@@ -1,0 +1,109 @@
+name: Submit a New Recipe
+description: Add a family or friend recipe to mowery.dev (no coding required).
+title: "[Recipe]: "
+labels: ["new-recipe"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill out the boxes below to publish a recipe on **mowery.dev**. Once submitted, GitHub formats the recipe, optimizes any photos you attach, translates it into English, German, and Brazilian Portuguese, and replies here with the live link.
+
+  - type: input
+    id: title
+    attributes:
+      label: Recipe Title
+      description: What is this dish called?
+      placeholder: "Grandma Lonergan's Banana Bread"
+    validations:
+      required: true
+
+  - type: input
+    id: author
+    attributes:
+      label: Your Name
+      description: Who shared or wrote this recipe?
+      placeholder: "Laura Vonessen"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      description: Which language are you writing this recipe in? (The other two languages will be translated automatically.)
+      options:
+        - English (en)
+        - Deutsch (de)
+        - Português (pt-BR)
+      default: 0
+    validations:
+      required: true
+
+  - type: input
+    id: servings
+    attributes:
+      label: Servings
+      description: Optional number of servings, pieces, or loaves (enter a number so readers can scale the recipe).
+      placeholder: "8"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: tags
+    attributes:
+      label: Tags
+      description: Check all categories that fit this recipe.
+      options:
+        - label: breakfast
+        - label: lunch
+        - label: dinner
+        - label: dessert
+        - label: snack
+        - label: bread
+        - label: soup
+        - label: family
+
+  - type: input
+    id: description
+    attributes:
+      label: Short Description
+      description: One short sentence about the dish or where it comes from.
+      placeholder: "Moist banana bread with cinnamon and optional chopped apples."
+    validations:
+      required: false
+
+  - type: textarea
+    id: ingredients
+    attributes:
+      label: Ingredients
+      description: List one ingredient per line with its quantity and unit.
+      placeholder: |
+        2 cups flour
+        1 tsp baking soda
+        1/2 tsp salt
+        1 1/2 cups mashed overripe bananas
+        2 eggs
+    validations:
+      required: true
+
+  - type: textarea
+    id: instructions
+    attributes:
+      label: Instructions
+      description: Write the cooking steps in order, one step per line.
+      placeholder: |
+        Preheat the oven to 325°F and grease a 9x5 loaf pan.
+        Mix the dry ingredients in a large bowl.
+        Stir the banana mixture into the flour mixture just until moistened.
+        Bake for 60-70 minutes until a toothpick comes out clean.
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes_photos
+    attributes:
+      label: Notes & Photos
+      description: Drag and drop or paste photos right into this box! You can also include tips, substitutions, or family notes.
+      placeholder: "Drag or paste photos here, and add any extra notes..."
+    validations:
+      required: false

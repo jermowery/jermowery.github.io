@@ -1,0 +1,293 @@
+import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { loadAllRecipes } from "../src/build/content-loader.ts";
+import { generateSocialPreviewImage } from "../src/build/social-cards.ts";
+import {
+  type TagCountItem,
+  renderCatalogPage,
+  renderOfflineShellPage,
+  renderRecipeDetailPage,
+  renderRobotsTxt,
+  renderRssFeedXml,
+  renderSitemapXml,
+  splitRecipeHtmlColumns,
+} from "../src/build/templates.ts";
+import { homeUrl, localePrefix, slugifyTag, tagUrl } from "../src/shared/i18n.ts";
+import {
+  LOCALES,
+  type Locale,
+  type OfflineRecipeBundle,
+  type OfflineRecipeEntry,
+} from "../src/shared/types.ts";
+
+export interface BuildStats {
+  readonly recipeCount: number;
+  readonly htmlPagesWritten: number;
+  readonly buildHash: string;
+  readonly elapsedMs: number;
+}
+
+function writePageFile(distDir: string, urlPath: string, html: string): void {
+  const cleanRel = urlPath.replace(/^\/+/, "");
+  const outFile =
+    cleanRel === "" || cleanRel.endsWith("/")
+      ? join(distDir, cleanRel, "index.html")
+      : join(distDir, cleanRel);
+  mkdirSync(dirname(outFile), { recursive: true });
+  writeFileSync(outFile, html, "utf8");
+}
+
+function generateHomeOgImage(projectRoot: string, cacheDir: string, distDir: string): void {
+  const heroSrc = join(projectRoot, "static", "images", "hero-recipes.webp");
+  const outOg = join(distDir, "og", "home.jpg");
+  const cachedHome = join(cacheDir, "home-hero-1200x630.jpg");
+  mkdirSync(dirname(outOg), { recursive: true });
+  mkdirSync(cacheDir, { recursive: true });
+
+  if (!existsSync(cachedHome) && existsSync(heroSrc)) {
+    Bun.spawnSync([
+      "ffmpeg",
+      "-y",
+      "-loglevel",
+      "error",
+      "-i",
+      heroSrc,
+      "-vf",
+      "scale=1200:630:force_original_aspect_ratio=increase,crop=1200:630",
+      "-frames:v",
+      "1",
+      "-q:v",
+      "6",
+      cachedHome,
+    ]);
+  }
+  if (existsSync(cachedHome)) {
+    copyFileSync(cachedHome, outOg);
+  }
+}
+
+export async function buildSite(
+  projectRoot: string = resolve(import.meta.dir, ".."),
+): Promise<BuildStats> {
+  const t0 = performance.now();
+  const recipesRoot = join(projectRoot, "content", "recipes");
+  const staticRoot = join(projectRoot, "static");
+  const distDir = join(projectRoot, "dist");
+  const cacheDir = join(projectRoot, ".cache", "og");
+
+  rmSync(distDir, { recursive: true, force: true });
+  mkdirSync(distDir, { recursive: true });
+
+  // 1. Copy all static root files verbatim (CNAME, .well-known/assetlinks.json, icons, css, manifest)
+  cpSync(staticRoot, distDir, { recursive: true });
+
+  // 2. Load and parse all recipe groups across en, de, pt-BR
+  const groups = loadAllRecipes(recipesRoot);
+
+  // 3. Copy co-located recipe images to dist/recipes/<slug>/<image>
+  for (const group of groups) {
+    if (group.colocatedImages.length === 0) {
+      continue;
+    }
+    const targetMediaDir = join(distDir, "recipes", group.slug);
+    mkdirSync(targetMediaDir, { recursive: true });
+    for (const imgFile of group.colocatedImages) {
+      copyFileSync(join(group.folderPath, imgFile), join(targetMediaDir, imgFile));
+    }
+  }
+
+  // 4. Generate home OG card + per-recipe 1200x630 OG preview cards
+  generateHomeOgImage(projectRoot, cacheDir, distDir);
+
+  let htmlPagesWritten = 0;
+  const offlineEntries: OfflineRecipeEntry[] = [];
+
+  for (const group of groups) {
+    for (const locale of LOCALES) {
+      const recipe = group.byLocale[locale];
+      const ogImagePath = await generateSocialPreviewImage({
+        projectRoot,
+        cacheDir,
+        distDir,
+        recipe,
+      });
+
+      const detailHtml = renderRecipeDetailPage({
+        group,
+        locale,
+        ogImagePath,
+      });
+      writePageFile(distDir, recipe.url, detailHtml);
+      htmlPagesWritten += 1;
+
+      offlineEntries.push({
+        slug: recipe.slug,
+        locale,
+        url: recipe.url,
+        title: recipe.frontmatter.title,
+        ...(recipe.frontmatter.author !== undefined ? { author: recipe.frontmatter.author } : {}),
+        ...(recipe.frontmatter.date !== undefined ? { date: recipe.frontmatter.date } : {}),
+        description: recipe.description,
+        ...(recipe.frontmatter.servings !== undefined
+          ? { servings: recipe.frontmatter.servings }
+          : {}),
+        tags: recipe.frontmatter.tags,
+        ...(recipe.heroImage !== undefined ? { heroImage: recipe.heroImage } : {}),
+        translationStatus: recipe.frontmatter.translationStatus,
+        ...(recipe.frontmatter.translatedFrom !== undefined
+          ? { translatedFrom: recipe.frontmatter.translatedFrom }
+          : {}),
+        htmlBody: splitRecipeHtmlColumns(recipe.htmlBody),
+        searchText: recipe.searchText,
+        editUrl: recipe.editUrl,
+      });
+    }
+  }
+
+  // 5. Render Home, /recipes/ legacy index alias, /search/ alias, and Tag pages per locale
+  for (const locale of LOCALES) {
+    const localeRecipes = groups.map((g) => g.byLocale[locale]);
+
+    const tagCounts = new Map<string, { display: string; count: number }>();
+    for (const r of localeRecipes) {
+      for (const rawTag of r.frontmatter.tags) {
+        const tSlug = slugifyTag(rawTag);
+        if (tSlug === "") {
+          continue;
+        }
+        const prev = tagCounts.get(tSlug);
+        tagCounts.set(tSlug, {
+          display: prev?.display ?? rawTag,
+          count: (prev?.count ?? 0) + 1,
+        });
+      }
+    }
+
+    const sortedTags: TagCountItem[] = [...tagCounts.entries()]
+      .map(([slug, info]) => ({ tag: info.display, slug, count: info.count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+
+    const homeAlternates: Record<Locale, string> = {
+      en: homeUrl("en"),
+      de: homeUrl("de"),
+      "pt-BR": homeUrl("pt-BR"),
+    };
+
+    const homeHtml = renderCatalogPage({
+      locale,
+      recipes: localeRecipes,
+      tags: sortedTags,
+      activeTagSlug: "all",
+      canonicalPath: homeUrl(locale),
+      alternatePaths: homeAlternates,
+    });
+    writePageFile(distDir, homeUrl(locale), homeHtml);
+    htmlPagesWritten += 1;
+
+    // Preserve `/recipes/` and `/search/` routes for backward compatibility & existing PWA bookmarks
+    const prefix = localePrefix(locale);
+    writePageFile(distDir, `${prefix}/recipes/`, homeHtml);
+    writePageFile(distDir, `${prefix}/search/`, homeHtml);
+    htmlPagesWritten += 2;
+
+    for (const tagItem of sortedTags) {
+      const tagAlternates: Record<Locale, string> = {
+        en: tagUrl(tagItem.slug, "en"),
+        de: tagUrl(tagItem.slug, "de"),
+        "pt-BR": tagUrl(tagItem.slug, "pt-BR"),
+      };
+      const tagHtml = renderCatalogPage({
+        locale,
+        recipes: localeRecipes,
+        tags: sortedTags,
+        activeTagSlug: tagItem.slug,
+        activeTagDisplay: tagItem.tag,
+        canonicalPath: tagUrl(tagItem.slug, locale),
+        alternatePaths: tagAlternates,
+      });
+      writePageFile(distDir, tagUrl(tagItem.slug, locale), tagHtml);
+      htmlPagesWritten += 1;
+    }
+  }
+
+  // 6. Write /offline-shell.html, /sitemap.xml, /feed.xml, /robots.txt
+  writePageFile(distDir, "/offline-shell.html", renderOfflineShellPage());
+  htmlPagesWritten += 1;
+
+  writeFileSync(join(distDir, "sitemap.xml"), renderSitemapXml(groups), "utf8");
+  writeFileSync(join(distDir, "feed.xml"), renderRssFeedXml(groups), "utf8");
+  writeFileSync(join(distDir, "robots.txt"), renderRobotsTxt(), "utf8");
+
+  // 7. Bundle browser TypeScript (`src/client/app.ts` -> `dist/js/app.js`)
+  const clientBuild = await Bun.build({
+    entrypoints: [join(projectRoot, "src", "client", "app.ts")],
+    outdir: join(distDir, "js"),
+    target: "browser",
+    format: "esm",
+    minify: true,
+  });
+  if (!clientBuild.success) {
+    throw new Error(`Client bundle failed: ${JSON.stringify(clientBuild.logs)}`);
+  }
+
+  // 8. Compute deterministic buildHash and emit `/recipes-offline.json`
+  const hasher = new Bun.CryptoHasher("sha256");
+  for (const entry of offlineEntries) {
+    hasher.update(`${entry.locale}:${entry.slug}:${entry.title}:${entry.htmlBody.length};`);
+  }
+  hasher.update(await Bun.file(join(distDir, "js", "app.js")).text());
+  hasher.update(await Bun.file(join(distDir, "css", "style.css")).text());
+  const buildHash = hasher.digest("hex").slice(0, 12);
+
+  const offlineBundle: OfflineRecipeBundle = {
+    buildHash,
+    generatedAt: new Date().toISOString(),
+    recipes: offlineEntries,
+  };
+  writeFileSync(join(distDir, "recipes-offline.json"), JSON.stringify(offlineBundle), "utf8");
+
+  // 9. Compile strict TypeScript Service Worker (`src/sw/sw.ts` -> `dist/sw.js`)
+  const precacheUrls: readonly string[] = [
+    "/",
+    "/de/",
+    "/pt-br/",
+    "/offline-shell.html",
+    "/recipes-offline.json",
+    "/css/style.css",
+    "/js/app.js",
+    "/manifest.webmanifest",
+    "/favicon.ico",
+    "/icon_192.png",
+    "/maskable_icon_192.png",
+  ];
+
+  const swBuild = await Bun.build({
+    entrypoints: [join(projectRoot, "src", "sw", "sw.ts")],
+    outdir: distDir,
+    target: "browser",
+    format: "iife",
+    minify: true,
+    define: {
+      __SW_CACHE_NAME__: JSON.stringify(`mowery-recipes-${buildHash}`),
+      __SW_PRECACHE_URLS__: JSON.stringify(precacheUrls),
+    },
+  });
+  if (!swBuild.success) {
+    throw new Error(`Service Worker bundle failed: ${JSON.stringify(swBuild.logs)}`);
+  }
+
+  const elapsedMs = Math.round(performance.now() - t0);
+  return {
+    recipeCount: groups.length,
+    htmlPagesWritten,
+    buildHash,
+    elapsedMs,
+  };
+}
+
+if (import.meta.main) {
+  const stats = await buildSite();
+  console.log(
+    `Built ${stats.recipeCount} recipes (${stats.htmlPagesWritten} HTML pages, hash ${stats.buildHash}) in ${stats.elapsedMs} ms.`,
+  );
+}

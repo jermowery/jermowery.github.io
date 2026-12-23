@@ -1,0 +1,110 @@
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { loadAllRecipes, splitMarkdownFrontmatter } from "../src/build/content-loader.ts";
+import { LOCALES } from "../src/shared/types.ts";
+
+export function validateRepositoryContent(
+  projectRoot: string = resolve(import.meta.dir, ".."),
+): readonly string[] {
+  const errors: string[] = [];
+  const recipesRoot = join(projectRoot, "content", "recipes");
+
+  if (!existsSync(recipesRoot)) {
+    return [`Missing content/recipes directory at ${recipesRoot}`];
+  }
+
+  // 1. Check for stray flat .md files in content/recipes/
+  for (const entry of readdirSync(recipesRoot)) {
+    const full = join(recipesRoot, entry);
+    if (statSync(full).isFile() && entry.endsWith(".md")) {
+      errors.push(
+        `Stray flat Markdown file found at content/recipes/${entry}; move into content/recipes/<slug>/en.md (or run bun run sync).`,
+      );
+    }
+  }
+
+  // 2. Check every recipe folder for valid frontmatter, zero Hugo shortcodes, and valid local image paths
+  const groups = loadAllRecipes(recipesRoot);
+  if (groups.length < 49) {
+    errors.push(`Expected at least 49 recipe folders, found ${groups.length}.`);
+  }
+
+  for (const group of groups) {
+    const files = readdirSync(group.folderPath);
+    const mdFiles = files.filter((f) => f.endsWith(".md"));
+    if (mdFiles.length === 0) {
+      errors.push(`Recipe folder content/recipes/${group.slug} contains no .md files.`);
+    }
+
+    for (const mdFile of mdFiles) {
+      const fullMd = join(group.folderPath, mdFile);
+      const raw = readFileSync(fullMd, "utf8");
+      if (raw.includes("{{<") || raw.includes("{{%")) {
+        errors.push(`Unconverted Hugo shortcode found in content/recipes/${group.slug}/${mdFile}.`);
+      }
+
+      const { rawYaml } = splitMarkdownFrontmatter(raw);
+      if (rawYaml.trim() !== "") {
+        try {
+          Bun.YAML.parse(rawYaml);
+        } catch (err) {
+          errors.push(
+            `Invalid YAML frontmatter in content/recipes/${group.slug}/${mdFile}: ${String(err)}`,
+          );
+        }
+      }
+
+      // Check local markdown image references ![...](...)
+      const imgRegex = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+      for (const match of raw.matchAll(imgRegex)) {
+        const ref = match[1];
+        if (ref === undefined || /^https?:\/\//i.test(ref) || ref.startsWith("/")) {
+          continue;
+        }
+        const cleanRef = ref.replace(/^\.\//, "");
+        if (!existsSync(join(group.folderPath, cleanRef))) {
+          errors.push(
+            `Broken local image link "${ref}" in content/recipes/${group.slug}/${mdFile}.`,
+          );
+        }
+      }
+    }
+
+    for (const loc of LOCALES) {
+      const r = group.byLocale[loc];
+      if (r.frontmatter.title.trim() === "") {
+        errors.push(`Empty title for ${group.slug} (${loc}).`);
+      }
+    }
+  }
+
+  // 3. Check required static root files
+  const cnamePath = join(projectRoot, "static", "CNAME");
+  if (!existsSync(cnamePath) || readFileSync(cnamePath, "utf8").trim() !== "mowery.dev") {
+    errors.push("static/CNAME must exist and equal 'mowery.dev'.");
+  }
+
+  const assetLinksPath = join(projectRoot, "static", ".well-known", "assetlinks.json");
+  if (!existsSync(assetLinksPath)) {
+    errors.push("static/.well-known/assetlinks.json must exist for ClipLoop Android App Links.");
+  } else {
+    const rawLinks = readFileSync(assetLinksPath, "utf8");
+    if (!rawLinks.includes("dev.mowery.cliploop")) {
+      errors.push("static/.well-known/assetlinks.json is missing dev.mowery.cliploop.");
+    }
+  }
+
+  return errors;
+}
+
+if (import.meta.main) {
+  const errors = validateRepositoryContent();
+  if (errors.length > 0) {
+    console.error("Recipe validation failed:");
+    for (const err of errors) {
+      console.error(`  - ${err}`);
+    }
+    process.exit(1);
+  }
+  console.log("All recipe folders, frontmatter, image links, and domain assets passed validation.");
+}

@@ -1,0 +1,228 @@
+name: Sync Recipes & Deploy Pages
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  issues:
+    types:
+      - opened
+      - labeled
+  workflow_dispatch:
+
+concurrency:
+  group: "recipes-pages"
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pr-check:
+    name: Validate & Build Pull Request
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun 1.4.3
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.3"
+
+      - name: Install WebP and FFmpeg tools
+        run: sudo apt-get update && sudo apt-get install -y webp ffmpeg
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Validate recipes, typecheck, test, and build
+        run: bun run check && bun run build
+
+  sync-and-build:
+    name: Sync Content & Build Site
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+        contains(github.event.issue.labels.*.name, 'new-recipe') &&
+        (github.event.action == 'opened' ||
+          (github.event.action == 'labeled' && github.event.label.name == 'new-recipe')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      pages: write
+      id-token: write
+    outputs:
+      should_deploy: ${{ steps.flow.outputs.should_deploy }}
+      comment_issue: ${{ steps.flow.outputs.comment_issue }}
+      live_url: ${{ steps.ingest.outputs.live_url }}
+      recipe_title: ${{ steps.ingest.outputs.title }}
+      slug: ${{ steps.ingest.outputs.slug }}
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Bun 1.4.3
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.3"
+
+      - name: Install WebP and FFmpeg tools
+        run: sudo apt-get update && sudo apt-get install -y webp ffmpeg
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Configure Git author
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Check issue eligibility and state
+        id: issue_gate
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          AUTHOR_ASSOC: ${{ github.event.issue.author_association }}
+        run: |
+          STATE="$(gh issue view "$ISSUE_NUMBER" --json state --jq .state)"
+          if [[ "$STATE" != "OPEN" ]]; then
+            echo "Issue #$ISSUE_NUMBER is already $STATE; skipping duplicate run."
+            echo "active=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$AUTHOR_ASSOC" == "OWNER" || "$AUTHOR_ASSOC" == "MEMBER" || "$AUTHOR_ASSOC" == "COLLABORATOR" ]]; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+            echo "trusted=true" >> "$GITHUB_OUTPUT"
+          else
+            if git ls-remote --exit-code --heads origin "recipe/issue-${ISSUE_NUMBER}" >/dev/null 2>&1; then
+              echo "PR branch recipe/issue-${ISSUE_NUMBER} already exists; skipping duplicate run."
+              echo "active=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "active=true" >> "$GITHUB_OUTPUT"
+            echo "trusted=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Ingest trusted recipe issue & translate
+        id: ingest
+        if: github.event_name == 'issues' && steps.issue_gate.outputs.active == 'true' && steps.issue_gate.outputs.trusted == 'true'
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_USER: ${{ github.event.issue.user.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          bun run scripts/sync-content.ts
+          if [[ -n "$(git status --porcelain content/)" ]]; then
+            git add content/
+            git commit -m "feat(recipe): add recipe from issue #${ISSUE_NUMBER}"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+
+      - name: Open Pull Request for external recipe issue
+        if: github.event_name == 'issues' && steps.issue_gate.outputs.active == 'true' && steps.issue_gate.outputs.trusted == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_USER: ${{ github.event.issue.user.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          BRANCH="recipe/issue-${ISSUE_NUMBER}"
+          git checkout -b "$BRANCH"
+          bun run scripts/sync-content.ts --no-translate
+          bun run check && bun run build
+          git add content/
+          git commit -m "feat(recipe): add recipe from issue #${ISSUE_NUMBER}"
+          git push -u origin "$BRANCH"
+          PR_URL="$(gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "Add recipe from #${ISSUE_NUMBER}" \
+            --body "Automated recipe import from #${ISSUE_NUMBER} submitted by @${ISSUE_USER}. Closes #${ISSUE_NUMBER}.")"
+          gh issue comment "$ISSUE_NUMBER" --body "Thanks @${ISSUE_USER}! Opened pull request ${PR_URL} for review. Once merged, your recipe will go live on mowery.dev and be translated automatically."
+
+      - name: Normalize recipes & update translations on main
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          bun run scripts/sync-content.ts
+          if [[ -n "$(git status --porcelain content/)" ]]; then
+            git add content/
+            git commit -m "chore(content): normalize recipes and update translations"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+
+      - name: Decide build & Pages deployment
+        id: flow
+        run: |
+          if [[ "${{ github.event_name }}" == "push" || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            echo "comment_issue=false" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "issues" && "${{ steps.issue_gate.outputs.active }}" == "true" && "${{ steps.issue_gate.outputs.trusted }}" == "true" ]]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            echo "comment_issue=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "comment_issue=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate recipes, typecheck, test, and build static site
+        if: steps.flow.outputs.should_deploy == 'true'
+        run: bun run check && bun run build
+
+      - name: Configure GitHub Pages
+        if: steps.flow.outputs.should_deploy == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload ./dist Pages artifact
+        if: steps.flow.outputs.should_deploy == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: sync-and-build
+    if: needs.sync-and-build.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      issues: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy artifact to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Comment live recipe link and close issue
+        if: needs.sync-and-build.outputs.comment_issue == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          LIVE_URL: ${{ needs.sync-and-build.outputs.live_url }}
+          RECIPE_TITLE: ${{ needs.sync-and-build.outputs.recipe_title }}
+        run: |
+          gh issue comment "$ISSUE_NUMBER" --body "Published **${RECIPE_TITLE}** to mowery.dev: ${LIVE_URL}"
+          gh issue close "$ISSUE_NUMBER" --reason completed

@@ -1,24 +1,52 @@
 {
+  "id": "/?source=pwa",
   "short_name": "Recipes",
-  "name": "Mowery.dev Recipes",
-  "description": "Recipes",
+  "name": "mowery.dev Recipes",
+  "description": "Family and friends recipe collection with offline support, scaling, and unit conversions",
   "icons": [
     {
-      "src": "maskable_icon_192.png",
+      "src": "/icon_192.png",
       "type": "image/png",
       "sizes": "192x192",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "maskable_icon_512.png",
+      "src": "/icon_512.png",
       "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/maskable_icon_192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/maskable_icon_512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
   ],
-  "start_url": "/recipes/?source=pwa",
-  "background_color": "#3367D6",
-  "display": "standalone",
+  "start_url": "/?source=pwa",
   "scope": "/",
-  "theme_color": "#5e2ca5"
+  "display": "standalone",
+  "background_color": "#faf7f2",
+  "theme_color": "#5e2ca5",
+  "categories": ["food", "lifestyle"],
+  "shortcuts": [
+    {
+      "name": "All Recipes",
+      "url": "/?source=pwa"
+    },
+    {
+      "name": "Rezepte (Deutsch)",
+      "url": "/de/?source=pwa"
+    },
+    {
+      "name": "Receitas (Português)",
+      "url": "/pt-br/?source=pwa"
+    }
+  ]
 }

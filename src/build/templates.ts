@@ -1,0 +1,609 @@
+import { UI_STRINGS, homeUrl, recipeUrl, slugifyTag, tagUrl } from "../shared/i18n.ts";
+import { escapeHtml } from "../shared/recipe-parser.ts";
+import { LOCALES, type Locale } from "../shared/types.ts";
+import type { LoadedLocaleRecipe, LoadedRecipeGroup } from "./content-loader.ts";
+
+export const SITE_ORIGIN = "https://mowery.dev";
+const ADD_RECIPE_ISSUE_URL =
+  "https://github.com/jermowery/jermowery.github.io/issues/new?template=add-recipe.yml";
+const GOOGLE_ANALYTICS_ID = "G-TYW7RZVTRH";
+
+export interface TagCountItem {
+  readonly tag: string;
+  readonly slug: string;
+  readonly count: number;
+}
+
+export function splitRecipeHtmlColumns(htmlBody: string): string {
+  // Split into sections starting at each <h2 ...> heading while preserving leading intro blocks
+  const chunks = htmlBody.split(/(?=<h2\b)/g).filter((c) => c.trim() !== "");
+  if (chunks.length < 2) {
+    return `<div class="recipe-single-layout">${htmlBody}</div>`;
+  }
+
+  const ingredientChunks: string[] = [];
+  const stepChunks: string[] = [];
+
+  for (const chunk of chunks) {
+    const hasIngredientList = chunk.includes('class="ingredient-list"');
+    const hasInstructionList = chunk.includes('class="instruction-list"');
+    const hasFigure = chunk.includes('class="recipe-figure"');
+
+    if (hasIngredientList && !hasInstructionList && !hasFigure) {
+      ingredientChunks.push(chunk);
+    } else {
+      stepChunks.push(chunk);
+    }
+  }
+
+  if (ingredientChunks.length === 0 || stepChunks.length === 0) {
+    return `<div class="recipe-single-layout">${htmlBody}</div>`;
+  }
+
+  return `<div class="recipe-split-layout">
+    <aside class="recipe-ingredients-col">
+      ${ingredientChunks.join("\n")}
+    </aside>
+    <div class="recipe-steps-col">
+      ${stepChunks.join("\n")}
+    </div>
+  </div>`;
+}
+
+export function buildRecipeSchemaJsonLd(recipe: LoadedLocaleRecipe, ogImageUrl: string): string {
+  const images: string[] = [];
+  if (recipe.heroImage !== undefined) {
+    images.push(
+      recipe.heroImage.startsWith("http") ? recipe.heroImage : `${SITE_ORIGIN}${recipe.heroImage}`,
+    );
+  }
+  const absOg = `${SITE_ORIGIN}${ogImageUrl}`;
+  if (!images.includes(absOg)) {
+    images.push(absOg);
+  }
+
+  const schema: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Recipe",
+    name: recipe.frontmatter.title,
+    description: recipe.description,
+    url: `${SITE_ORIGIN}${recipe.url}`,
+    inLanguage: UI_STRINGS[recipe.locale].htmlLang,
+    image: images,
+  };
+
+  if (recipe.frontmatter.author !== undefined) {
+    schema["author"] = {
+      "@type": "Person",
+      name: recipe.frontmatter.author,
+    };
+  }
+  if (recipe.frontmatter.date !== undefined) {
+    schema["datePublished"] = recipe.frontmatter.date;
+  }
+  if (recipe.frontmatter.servings !== undefined) {
+    schema["recipeYield"] = `${recipe.frontmatter.servings} servings`;
+  }
+  if (recipe.frontmatter.tags.length > 0) {
+    schema["recipeCategory"] = recipe.frontmatter.tags[0];
+    schema["keywords"] = recipe.frontmatter.tags.join(", ");
+  }
+  if (recipe.schemaIngredients.length > 0) {
+    schema["recipeIngredient"] = recipe.schemaIngredients;
+  }
+  if (recipe.schemaInstructions.length > 0) {
+    schema["recipeInstructions"] = recipe.schemaInstructions.map((stepText, idx) => ({
+      "@type": "HowToStep",
+      position: idx + 1,
+      text: stepText,
+    }));
+  }
+
+  return JSON.stringify(schema).replaceAll("</script>", "<\\/script>");
+}
+
+interface PageShellOptions {
+  readonly locale: Locale;
+  readonly pageTitle: string;
+  readonly description: string;
+  readonly canonicalPath: string;
+  readonly alternatePaths: Readonly<Record<Locale, string>>;
+  readonly ogImagePath: string;
+  readonly ogType: "website" | "article";
+  readonly author?: string;
+  readonly publishedDate?: string;
+  readonly tags?: readonly string[];
+  readonly jsonLd?: string;
+  readonly bodyHtml: string;
+}
+
+export function renderPageShell(opts: PageShellOptions): string {
+  const strings = UI_STRINGS[opts.locale];
+  const canonicalUrl = `${SITE_ORIGIN}${opts.canonicalPath}`;
+  const ogImageUrl = opts.ogImagePath.startsWith("http")
+    ? opts.ogImagePath
+    : `${SITE_ORIGIN}${opts.ogImagePath}`;
+
+  const hreflangLinks = LOCALES.map((loc) => {
+    const href = `${SITE_ORIGIN}${opts.alternatePaths[loc]}`;
+    return `<link rel="alternate" hreflang="${UI_STRINGS[loc].htmlLang}" href="${escapeHtml(href)}" />`;
+  }).join("\n  ");
+
+  const xDefaultHref = `${SITE_ORIGIN}${opts.alternatePaths.en}`;
+
+  const ogAlternateLocales = LOCALES.filter((loc) => loc !== opts.locale)
+    .map((loc) => `<meta property="og:locale:alternate" content="${UI_STRINGS[loc].ogLocale}" />`)
+    .join("\n  ");
+
+  const articleMeta =
+    opts.ogType === "article"
+      ? [
+          opts.author !== undefined
+            ? `<meta name="author" content="${escapeHtml(opts.author)}" />\n  <meta property="article:author" content="${escapeHtml(opts.author)}" />`
+            : "",
+          opts.publishedDate !== undefined
+            ? `<meta property="article:published_time" content="${escapeHtml(opts.publishedDate)}" />`
+            : "",
+          ...(opts.tags ?? []).map(
+            (t) => `<meta property="article:tag" content="${escapeHtml(t)}" />`,
+          ),
+        ]
+          .filter(Boolean)
+          .join("\n  ")
+      : "";
+
+  const langSwitcherHtml = LOCALES.map((loc) => {
+    const isActive = loc === opts.locale;
+    const label = loc === "pt-BR" ? "PT" : loc.toUpperCase();
+    return `<a class="lang-link${isActive ? " is-active" : ""}" href="${escapeHtml(opts.alternatePaths[loc])}" data-set-locale="${loc}" hreflang="${UI_STRINGS[loc].htmlLang}"${isActive ? ' aria-current="page"' : ""}>${label}</a>`;
+  }).join("");
+
+  return `<!DOCTYPE html>
+<html lang="${strings.htmlLang}" data-locale="${opts.locale}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(opts.pageTitle)}</title>
+  <meta name="description" content="${escapeHtml(opts.description)}" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#5e2ca5" />
+  <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+  ${hreflangLinks}
+  <link rel="alternate" hreflang="x-default" href="${escapeHtml(xDefaultHref)}" />
+  <link rel="alternate" type="application/rss+xml" title="${escapeHtml(strings.siteTitle)}" href="${SITE_ORIGIN}/feed.xml" />
+
+  <meta property="og:site_name" content="${escapeHtml(strings.siteTitle)}" />
+  <meta property="og:type" content="${opts.ogType}" />
+  <meta property="og:title" content="${escapeHtml(opts.pageTitle)}" />
+  <meta property="og:description" content="${escapeHtml(opts.description)}" />
+  <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+  <meta property="og:locale" content="${strings.ogLocale}" />
+  ${ogAlternateLocales}
+  <meta property="og:image" content="${escapeHtml(ogImageUrl)}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="${escapeHtml(opts.pageTitle)}" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escapeHtml(opts.pageTitle)}" />
+  <meta name="twitter:description" content="${escapeHtml(opts.description)}" />
+  <meta name="twitter:image" content="${escapeHtml(ogImageUrl)}" />
+  ${articleMeta}
+
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/icon_192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/css/style.css" />
+  ${opts.jsonLd !== undefined ? `<script type="application/ld+json">${opts.jsonLd}</script>` : ""}
+  <script async src="https://www.googletagmanager.com/gtag/js?id=${GOOGLE_ANALYTICS_ID}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '${GOOGLE_ANALYTICS_ID}');
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div id="offline-banner" class="offline-banner" role="status" hidden>${escapeHtml(strings.offlineNotice)}</div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="${escapeHtml(homeUrl(opts.locale))}">
+        <span>mowery<span class="brand-dot">.</span>dev</span>
+      </a>
+      <div class="search-box-wrap">
+        <form action="${escapeHtml(homeUrl(opts.locale))}" method="get" role="search">
+          <label class="sr-only" for="recipe-search-input">${escapeHtml(strings.searchPlaceholder)}</label>
+          <div class="search-input-shell">
+            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+            </svg>
+            <input id="recipe-search-input" class="search-input" type="search" name="query" placeholder="${escapeHtml(strings.searchPlaceholder)}" autocomplete="off" />
+            <button id="recipe-search-clear" class="search-clear-btn" type="button" aria-label="${escapeHtml(strings.searchClear)}" hidden>×</button>
+          </div>
+        </form>
+        <div id="nav-search-results" class="search-dropdown" hidden></div>
+      </div>
+      <div class="header-controls">
+        <nav class="lang-switcher" aria-label="Language">
+          ${langSwitcherHtml}
+        </nav>
+        <a class="btn-add-recipe" href="${ADD_RECIPE_ISSUE_URL}" target="_blank" rel="noopener noreferrer">${escapeHtml(strings.addRecipe)}</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    ${opts.bodyHtml}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>© mowery.dev · ${escapeHtml(strings.siteTagline)}</span>
+      <a href="https://github.com/jermowery/jermowery.github.io" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </footer>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
+`;
+}
+
+export function renderCatalogPage(options: {
+  readonly locale: Locale;
+  readonly recipes: readonly LoadedLocaleRecipe[];
+  readonly tags: readonly TagCountItem[];
+  readonly activeTagSlug: string;
+  readonly activeTagDisplay?: string;
+  readonly canonicalPath: string;
+  readonly alternatePaths: Readonly<Record<Locale, string>>;
+}): string {
+  const strings = UI_STRINGS[options.locale];
+  const heading =
+    options.activeTagDisplay !== undefined
+      ? `${options.activeTagDisplay.charAt(0).toUpperCase()}${options.activeTagDisplay.slice(1)}`
+      : strings.siteTitle;
+
+  const pageTitle =
+    options.activeTagDisplay !== undefined
+      ? `${heading} · ${strings.siteTitle}`
+      : strings.siteTitle;
+
+  const allChipActive = options.activeTagSlug === "all";
+  const tagChipsHtml = [
+    `<a class="filter-chip${allChipActive ? " is-active" : ""}" href="${escapeHtml(homeUrl(options.locale))}" data-filter-tag="all"${allChipActive ? ' aria-current="true"' : ""}><span>${escapeHtml(strings.allRecipes)}</span><span class="chip-count">${options.recipes.length}</span></a>`,
+    ...options.tags.map((t) => {
+      const isSelected = t.slug === options.activeTagSlug;
+      return `<a class="filter-chip${isSelected ? " is-active" : ""}" href="${escapeHtml(tagUrl(t.slug, options.locale))}" data-filter-tag="${escapeHtml(t.slug)}"${isSelected ? ' aria-current="true"' : ""}><span>${escapeHtml(t.tag)}</span><span class="chip-count">${t.count}</span></a>`;
+    }),
+  ].join("\n        ");
+
+  const visibleInitial =
+    options.activeTagSlug === "all"
+      ? options.recipes.length
+      : options.recipes.filter((r) =>
+          r.frontmatter.tags.map(slugifyTag).includes(options.activeTagSlug),
+        ).length;
+
+  const cardsHtml = options.recipes
+    .map((recipe) => {
+      const cardTagSlugs = recipe.frontmatter.tags.map(slugifyTag);
+      const hiddenAttr =
+        options.activeTagSlug !== "all" && !cardTagSlugs.includes(options.activeTagSlug)
+          ? " hidden"
+          : "";
+      const primaryCategory = recipe.frontmatter.tags[0] ?? "recipe";
+      const mediaHtml =
+        recipe.heroImage !== undefined
+          ? `<div class="card-media"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}" loading="lazy" decoding="async" /></div>`
+          : `<div class="card-typographic-banner" aria-hidden="true"><span class="banner-category">${escapeHtml(primaryCategory)}</span><span class="banner-ornament">✦</span></div>`;
+
+      const tagPills = recipe.frontmatter.tags
+        .slice(0, 3)
+        .map((t) => `<span class="card-tag-chip">${escapeHtml(t)}</span>`)
+        .join("");
+
+      const inlinePreviewSearch = [
+        recipe.frontmatter.title,
+        recipe.frontmatter.author ?? "",
+        recipe.frontmatter.tags.join(" "),
+        recipe.description,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "");
+
+      return `<article class="recipe-card" data-recipe-card data-slug="${escapeHtml(recipe.slug)}" data-tags="${escapeHtml(cardTagSlugs.join(","))}" data-search="${escapeHtml(inlinePreviewSearch)}"${hiddenAttr}>
+          <a class="recipe-card-link" href="${escapeHtml(recipe.url)}">
+            ${mediaHtml}
+            <div class="recipe-card-body">
+              <h2>${escapeHtml(recipe.frontmatter.title)}</h2>
+              ${recipe.frontmatter.author !== undefined ? `<p class="card-author">${escapeHtml(strings.byAuthor(recipe.frontmatter.author))}</p>` : ""}
+              <p class="card-desc">${escapeHtml(recipe.description)}</p>
+              ${tagPills !== "" ? `<div class="card-tags">${tagPills}</div>` : ""}
+            </div>
+          </a>
+        </article>`;
+    })
+    .join("\n        ");
+
+  const bodyHtml = `
+    <section class="catalog-section container">
+      <div class="catalog-header">
+        <h1>${escapeHtml(heading)}</h1>
+        <span id="catalog-recipe-count" class="count-pill">${escapeHtml(strings.recipesCount(visibleInitial))}</span>
+      </div>
+      <nav class="tag-filter-bar" aria-label="Filter by meal or category">
+        ${tagChipsHtml}
+      </nav>
+      <div id="recipe-card-grid" class="recipe-grid" data-initial-tag="${escapeHtml(options.activeTagSlug)}">
+        ${cardsHtml}
+      </div>
+      <p id="search-empty-state" class="empty-state"${visibleInitial > 0 ? " hidden" : ""}>${escapeHtml(strings.noSearchResults)}</p>
+    </section>
+  `;
+
+  return renderPageShell({
+    locale: options.locale,
+    pageTitle,
+    description: strings.siteTagline,
+    canonicalPath: options.canonicalPath,
+    alternatePaths: options.alternatePaths,
+    ogImagePath: "/og/home.jpg",
+    ogType: "website",
+    bodyHtml,
+  });
+}
+
+export function renderRecipeDetailPage(options: {
+  readonly group: LoadedRecipeGroup;
+  readonly locale: Locale;
+  readonly ogImagePath: string;
+}): string {
+  const { group, locale, ogImagePath } = options;
+  const recipe = group.byLocale[locale];
+  const strings = UI_STRINGS[locale];
+
+  const alternatePaths: Record<Locale, string> = {
+    en: recipeUrl(recipe.slug, "en"),
+    de: recipeUrl(recipe.slug, "de"),
+    "pt-BR": recipeUrl(recipe.slug, "pt-BR"),
+  };
+
+  const tagsHtml = recipe.frontmatter.tags
+    .map(
+      (t) =>
+        `<a class="tag-pill" href="${escapeHtml(tagUrl(slugifyTag(t), locale))}">${escapeHtml(t)}</a>`,
+    )
+    .join("");
+
+  let provenanceHtml = "";
+  if (
+    recipe.frontmatter.translationStatus === "auto" &&
+    recipe.frontmatter.translatedFrom !== undefined
+  ) {
+    const fromName = strings.languageNames[recipe.frontmatter.translatedFrom];
+    provenanceHtml = `<div class="translation-banner">
+      <span>${escapeHtml(strings.autoTranslatedNotice(fromName))}</span>
+      <a href="${escapeHtml(recipe.editUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(strings.improveTranslation)} →</a>
+    </div>`;
+  } else if (
+    recipe.frontmatter.translationStatus === "fallback" &&
+    recipe.frontmatter.translatedFrom !== undefined
+  ) {
+    const fromName = strings.languageNames[recipe.frontmatter.translatedFrom];
+    provenanceHtml = `<div class="translation-banner">
+      <span>${escapeHtml(strings.fallbackLanguageNotice(fromName))}</span>
+      <a href="${escapeHtml(recipe.editUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(strings.improveTranslation)} →</a>
+    </div>`;
+  }
+
+  // Only show top hero box if the hero image isn't already rendered inline in the Markdown body
+  const heroAlreadyInline =
+    recipe.heroImage !== undefined && recipe.htmlBody.includes(`src="${recipe.heroImage}"`);
+  const heroHtml =
+    recipe.heroImage !== undefined && !heroAlreadyInline
+      ? `<figure class="recipe-hero"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}" decoding="async" /></figure>`
+      : "";
+
+  const servingsStepperHtml =
+    recipe.frontmatter.servings !== undefined
+      ? `<div class="servings-stepper">
+          <label class="toolbar-label" for="servings-input">${escapeHtml(strings.servingsLabel)}</label>
+          <input id="servings-input" class="servings-input" type="number" min="0.5" step="0.5" value="${recipe.frontmatter.servings}" />
+        </div>`
+      : "";
+
+  const bodyColumnsHtml = splitRecipeHtmlColumns(recipe.htmlBody);
+
+  const bodyHtml = `
+    <article class="recipe-page container">
+      <header class="recipe-header">
+        <a class="back-link" href="${escapeHtml(homeUrl(locale))}">← ${escapeHtml(strings.backToAllRecipes)}</a>
+        <h1>${escapeHtml(recipe.frontmatter.title)}</h1>
+        <div class="recipe-meta-row">
+          <div class="recipe-byline">
+            ${recipe.frontmatter.author !== undefined ? `<span class="recipe-author">${escapeHtml(strings.byAuthor(recipe.frontmatter.author))}</span>` : ""}
+            ${recipe.frontmatter.date !== undefined ? `<time datetime="${escapeHtml(recipe.frontmatter.date)}">${escapeHtml(recipe.frontmatter.date)}</time>` : ""}
+          </div>
+          ${tagsHtml !== "" ? `<div class="tag-list">${tagsHtml}</div>` : ""}
+        </div>
+        <div class="recipe-utility-actions">
+          <button type="button" id="share-recipe-btn" class="utility-btn"><span class="btn-label">${escapeHtml(strings.shareRecipe)}</span></button>
+          <button type="button" id="print-recipe-btn" class="utility-btn">${escapeHtml(strings.printRecipe)}</button>
+          <a class="utility-btn" href="${escapeHtml(recipe.editUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(strings.editOnGithub)}</a>
+        </div>
+        ${provenanceHtml}
+      </header>
+
+      ${heroHtml}
+
+      <section id="kitchen-toolbar" class="kitchen-toolbar"${recipe.frontmatter.servings !== undefined ? ` data-base-servings="${recipe.frontmatter.servings}"` : ""}>
+        <div class="toolbar-group">
+          <span class="toolbar-label">${escapeHtml(strings.scaleLabel)}</span>
+          <div class="segmented-control" role="group" aria-label="${escapeHtml(strings.scaleLabel)}">
+            <button type="button" data-scale="0.5" aria-pressed="false">½×</button>
+            <button type="button" data-scale="1" class="is-active" aria-pressed="true">1×</button>
+            <button type="button" data-scale="2" aria-pressed="false">2×</button>
+            <button type="button" data-scale="3" aria-pressed="false">3×</button>
+          </div>
+          ${servingsStepperHtml}
+        </div>
+
+        <div class="toolbar-group">
+          <span class="toolbar-label">${escapeHtml(strings.unitsLabel)}</span>
+          <div class="segmented-control" role="group" aria-label="${escapeHtml(strings.unitsLabel)}">
+            <button type="button" data-unit-system="original" class="is-active" aria-pressed="true">${escapeHtml(strings.unitOriginal)}</button>
+            <button type="button" data-unit-system="us" aria-pressed="false">${escapeHtml(strings.unitUs)}</button>
+            <button type="button" data-unit-system="metric" aria-pressed="false">${escapeHtml(strings.unitMetric)}</button>
+          </div>
+        </div>
+
+        <div class="toolbar-group">
+          <span class="toolbar-label">${escapeHtml(strings.tempLabel)}</span>
+          <div class="segmented-control" role="group" aria-label="${escapeHtml(strings.tempLabel)}">
+            <button type="button" data-temp-unit="original" class="is-active" aria-pressed="true">${escapeHtml(strings.tempOriginal)}</button>
+            <button type="button" data-temp-unit="F" aria-pressed="false">°F</button>
+            <button type="button" data-temp-unit="C" aria-pressed="false">°C</button>
+          </div>
+        </div>
+
+        <div class="toolbar-actions">
+          <button type="button" id="wake-lock-btn" class="action-chip" aria-pressed="false"><span class="wake-label">${escapeHtml(strings.wakeLockLabel)}</span></button>
+          <button type="button" id="reset-checks-btn" class="action-chip" hidden>${escapeHtml(strings.resetChecks)}</button>
+        </div>
+        <div id="kitchen-live-status" class="sr-only" aria-live="polite"></div>
+      </section>
+
+      <div id="recipe-content" class="recipe-body" data-recipe-slug="${escapeHtml(recipe.slug)}">
+        ${bodyColumnsHtml}
+      </div>
+    </article>
+  `;
+
+  const jsonLd = buildRecipeSchemaJsonLd(recipe, ogImagePath);
+
+  return renderPageShell({
+    locale,
+    pageTitle: `${recipe.frontmatter.title} | ${strings.siteTitle}`,
+    description: recipe.description,
+    canonicalPath: recipe.url,
+    alternatePaths,
+    ogImagePath,
+    ogType: "article",
+    ...(recipe.frontmatter.author !== undefined ? { author: recipe.frontmatter.author } : {}),
+    ...(recipe.frontmatter.date !== undefined ? { publishedDate: recipe.frontmatter.date } : {}),
+    tags: recipe.frontmatter.tags,
+    jsonLd,
+    bodyHtml,
+  });
+}
+
+export function renderOfflineShellPage(): string {
+  return renderPageShell({
+    locale: "en",
+    pageTitle: "mowery.dev Recipes",
+    description: UI_STRINGS.en.siteTagline,
+    canonicalPath: "/",
+    alternatePaths: { en: "/", de: "/de/", "pt-BR": "/pt-br/" },
+    ogImagePath: "/og/home.jpg",
+    ogType: "website",
+    bodyHtml: `<div id="offline-shell-mount" class="container" style="padding: 32px 20px;">Loading saved recipe...</div>`,
+  });
+}
+
+export function renderSitemapXml(groups: readonly LoadedRecipeGroup[]): string {
+  const urlEntries: string[] = [];
+
+  // Home routes
+  const homeAlts = LOCALES.map(
+    (loc) =>
+      `    <xhtml:link rel="alternate" hreflang="${UI_STRINGS[loc].htmlLang}" href="${SITE_ORIGIN}${homeUrl(loc)}" />`,
+  ).join("\n");
+  for (const loc of LOCALES) {
+    urlEntries.push(`  <url>
+    <loc>${SITE_ORIGIN}${homeUrl(loc)}</loc>
+${homeAlts}
+    <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}/" />
+  </url>`);
+  }
+
+  // Recipe routes across all locales
+  for (const group of groups) {
+    const alts = LOCALES.map(
+      (loc) =>
+        `    <xhtml:link rel="alternate" hreflang="${UI_STRINGS[loc].htmlLang}" href="${SITE_ORIGIN}${group.byLocale[loc].url}" />`,
+    ).join("\n");
+    for (const loc of LOCALES) {
+      const r = group.byLocale[loc];
+      const lastmod =
+        r.frontmatter.date !== undefined && /^\d{4}-\d{2}-\d{2}/.test(r.frontmatter.date)
+          ? `\n    <lastmod>${escapeHtml(r.frontmatter.date.slice(0, 10))}</lastmod>`
+          : "";
+      urlEntries.push(`  <url>
+    <loc>${SITE_ORIGIN}${r.url}</loc>${lastmod}
+${alts}
+    <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}${group.byLocale.en.url}" />
+  </url>`);
+    }
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urlEntries.join("\n")}
+</urlset>
+`;
+}
+
+export function renderRssFeedXml(groups: readonly LoadedRecipeGroup[]): string {
+  const sorted = [...groups].sort((a, b) => {
+    const da = a.byLocale.en.frontmatter.date ?? "1970-01-01";
+    const db = b.byLocale.en.frontmatter.date ?? "1970-01-01";
+    return db.localeCompare(da);
+  });
+
+  const itemsXml = sorted
+    .slice(0, 30)
+    .map((group) => {
+      const r = group.byLocale.en;
+      const pubDate =
+        r.frontmatter.date !== undefined
+          ? new Date(`${r.frontmatter.date.slice(0, 10)}T12:00:00Z`).toUTCString()
+          : undefined;
+      return `    <item>
+      <title>${escapeHtml(r.frontmatter.title)}</title>
+      <link>${SITE_ORIGIN}${r.url}</link>
+      <guid isPermaLink="true">${SITE_ORIGIN}${r.url}</guid>
+      <description>${escapeHtml(r.description)}</description>${
+        pubDate !== undefined && !pubDate.includes("Invalid")
+          ? `\n      <pubDate>${escapeHtml(pubDate)}</pubDate>`
+          : ""
+      }
+    </item>`;
+    })
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>mowery.dev Recipes</title>
+    <link>${SITE_ORIGIN}/</link>
+    <description>${escapeHtml(UI_STRINGS.en.siteTagline)}</description>
+    <language>en-us</language>
+    <atom:link href="${SITE_ORIGIN}/feed.xml" rel="self" type="application/rss+xml" />
+${itemsXml}
+  </channel>
+</rss>
+`;
+}
+
+export function renderRobotsTxt(): string {
+  return `User-agent: *
+Allow: /
+
+Sitemap: ${SITE_ORIGIN}/sitemap.xml
+`;
+}
