@@ -37,7 +37,17 @@ export interface UiStrings {
   readonly tempLabel: string;
   readonly tempOriginal: string;
   readonly wakeLockLabel: string;
+  readonly copyIngredients: string;
+  readonly ingredientsCopied: string;
   readonly resetChecks: string;
+  readonly timersHeading: string;
+  readonly startTimerLabel: (durationLabel: string) => string;
+  readonly timerPause: string;
+  readonly timerResume: string;
+  readonly timerAddMinute: string;
+  readonly timerAddMinuteLabel: string;
+  readonly timerDismissLabel: (label: string) => string;
+  readonly timerDoneNotice: (label: string) => string;
   readonly shareRecipe: string;
   readonly shareCopied: string;
   readonly printRecipe: string;
@@ -107,7 +117,17 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     tempLabel: "Oven",
     tempOriginal: "Auto",
     wakeLockLabel: "Keep Awake",
+    copyIngredients: "Copy ingredients",
+    ingredientsCopied: "Ingredients copied to clipboard.",
     resetChecks: "Clear checks",
+    timersHeading: "Kitchen timers",
+    startTimerLabel: (d) => `Start ${d} timer`,
+    timerPause: "Pause",
+    timerResume: "Resume",
+    timerAddMinute: "+1 min",
+    timerAddMinuteLabel: "Add 1 minute",
+    timerDismissLabel: (label) => `Dismiss ${label} timer`,
+    timerDoneNotice: (label) => `Timer finished: ${label}.`,
     shareRecipe: "Share",
     shareCopied: "Link copied",
     printRecipe: "Print",
@@ -157,7 +177,17 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     tempLabel: "Ofen",
     tempOriginal: "Auto",
     wakeLockLabel: "Display wach",
+    copyIngredients: "Zutaten kopieren",
+    ingredientsCopied: "Zutaten in die Zwischenablage kopiert.",
     resetChecks: "Haken löschen",
+    timersHeading: "Küchentimer",
+    startTimerLabel: (d) => `Timer für ${d} starten`,
+    timerPause: "Pause",
+    timerResume: "Weiter",
+    timerAddMinute: "+1 Min.",
+    timerAddMinuteLabel: "1 Minute hinzufügen",
+    timerDismissLabel: (label) => `Timer ${label} schließen`,
+    timerDoneNotice: (label) => `Timer abgelaufen: ${label}.`,
     shareRecipe: "Teilen",
     shareCopied: "Link kopiert",
     printRecipe: "Drucken",
@@ -207,7 +237,17 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     tempLabel: "Forno",
     tempOriginal: "Auto",
     wakeLockLabel: "Tela acesa",
+    copyIngredients: "Copiar ingredientes",
+    ingredientsCopied: "Ingredientes copiados para a área de transferência.",
     resetChecks: "Limpar marcações",
+    timersHeading: "Timers de cozinha",
+    startTimerLabel: (d) => `Iniciar timer de ${d}`,
+    timerPause: "Pausar",
+    timerResume: "Retomar",
+    timerAddMinute: "+1 min",
+    timerAddMinuteLabel: "Adicionar 1 minuto",
+    timerDismissLabel: (label) => `Fechar timer ${label}`,
+    timerDoneNotice: (label) => `Timer concluído: ${label}.`,
     shareRecipe: "Compartilhar",
     shareCopied: "Link copiado",
     printRecipe: "Imprimir",

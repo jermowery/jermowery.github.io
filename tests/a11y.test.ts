@@ -518,4 +518,86 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
 
     await context.close();
   }, 25_000);
+
+  test("verifies unique View Transition names, Speculation Rules JSON, Copy Ingredients, and persistent accessible Kitchen Timers across pages", async () => {
+    if (browser === undefined) {
+      throw new Error("Browser failed to initialize");
+    }
+
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      colorScheme: "light",
+    });
+    await context.route("https://www.googletagmanager.com/**", (route) =>
+      route.fulfill({ status: 204, body: "" }),
+    );
+    const page = await context.newPage();
+
+    // 1. Verify unique view-transition-name values on visible catalog elements and valid speculationrules JSON
+    await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
+    const vtAudit = await page.evaluate(() => {
+      const seen = new Set<string>();
+      const duplicates: string[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>("[style*='view-transition-name']")) {
+        if (el.offsetParent === null) {
+          continue;
+        }
+        const name = getComputedStyle(el).getPropertyValue("view-transition-name").trim();
+        if (name !== "" && name !== "none") {
+          if (seen.has(name)) {
+            duplicates.push(name);
+          }
+          seen.add(name);
+        }
+      }
+      const specScript =
+        document.querySelector('script[type="speculationrules"]')?.textContent ?? "";
+      const parsedSpec = JSON.parse(specScript) as { prefetch?: unknown[] };
+      return {
+        uniqueCount: seen.size,
+        duplicates,
+        hasRiceTitle: seen.has("vt-title-rice"),
+        prefetchRules: parsedSpec.prefetch?.length ?? 0,
+      };
+    });
+    expect(vtAudit.duplicates).toEqual([]);
+    expect(vtAudit.uniqueCount).toBeGreaterThan(49);
+    expect(vtAudit.hasRiceTitle).toBe(true);
+    expect(vtAudit.prefetchRules).toBe(1);
+
+    // 2. Visit /recipes/rice/: verify matching view-transition-name, Copy Ingredients button, and step timer chips
+    await page.goto(`${baseUrl}/recipes/rice/`, { waitUntil: "domcontentloaded" });
+    const detailVtName = await page.evaluate(() =>
+      getComputedStyle(document.querySelector("article.recipe-page h1") as HTMLElement)
+        .getPropertyValue("view-transition-name")
+        .trim(),
+    );
+    expect(detailVtName).toBe("vt-title-rice");
+    expect(await page.locator("#copy-ingredients-btn").isVisible()).toBe(true);
+
+    const firstTimerChip = page.locator(".step-timer-chip").first();
+    expect(await firstTimerChip.isVisible()).toBe(true);
+    await firstTimerChip.click();
+
+    // Dock opens without checking off any step checkbox, and passes axe-core in light and dark modes
+    expect(await page.locator("#kitchen-timers-dock").isVisible()).toBe(true);
+    expect(await page.locator("input.step-checkbox:checked").count()).toBe(0);
+    expect(formatViolations("/recipes/rice/", "timers-dock-light", await runAxeOnPage(page))).toBe(
+      "",
+    );
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    expect(formatViolations("/recipes/rice/", "timers-dock-dark", await runAxeOnPage(page))).toBe(
+      "",
+    );
+
+    // 3. Navigate back to /: active timer persists across pages via sessionStorage and can be dismissed cleanly
+    await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
+    expect(await page.locator("#kitchen-timers-dock").isVisible()).toBe(true);
+    expect(await page.locator("#kitchen-timers-list .timer-card").count()).toBe(1);
+
+    await page.locator('button[data-timer-action="dismiss"]').click();
+    expect(await page.locator("#kitchen-timers-dock").isHidden()).toBe(true);
+
+    await context.close();
+  }, 25_000);
 });

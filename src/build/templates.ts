@@ -14,6 +14,11 @@ export interface TagCountItem {
   readonly count: number;
 }
 
+function viewTransitionToken(slug: string): string {
+  const safe = slug.replace(/[^a-zA-Z0-9_-]/g, "-");
+  return safe.length > 0 ? safe : "recipe";
+}
+
 export function splitRecipeHtmlColumns(htmlBody: string): string {
   const chunks = htmlBody.split(/(?=<h2\b)/g).filter((c) => c.trim() !== "");
   if (chunks.length < 2) {
@@ -208,6 +213,9 @@ export function renderPageShell(opts: PageShellOptions): string {
   <link rel="apple-touch-icon" href="/icon_192.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/css/style.css" />
+  <script type="speculationrules">
+    {"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/feed.xml"}},{"not":{"href_matches":"/sitemap.xml"}}]},"eagerness":"moderate"}]}
+  </script>
   ${opts.jsonLd !== undefined ? `<script type="application/ld+json">${opts.jsonLd}</script>` : ""}
   <script async src="https://www.googletagmanager.com/gtag/js?id=${GOOGLE_ANALYTICS_ID}"></script>
   <script>
@@ -254,6 +262,13 @@ export function renderPageShell(opts: PageShellOptions): string {
 
   <main id="main-content" tabindex="-1">
     ${opts.bodyHtml}
+    <section id="kitchen-timers-dock" class="timers-dock print-hide" aria-labelledby="timers-dock-heading" hidden>
+      <div class="timers-dock-header">
+        <h2 id="timers-dock-heading" class="timers-dock-title">${escapeHtml(strings.timersHeading)}</h2>
+      </div>
+      <div id="kitchen-timers-list" class="timers-dock-list"></div>
+      <p id="timers-live-status" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+    </section>
   </main>
 
   <footer class="site-footer">
@@ -335,10 +350,11 @@ export function renderCatalogPage(options: {
           ? " hidden"
           : "";
       const primaryCategory = recipe.frontmatter.tags[0] ?? "recipe";
+      const vtSlug = viewTransitionToken(recipe.slug);
       // Decorative alt="" on card thumbnail because <h2> inside the same <a> already names the link (avoids redundant double announcement)
       const mediaHtml =
         recipe.heroImage !== undefined
-          ? `<div class="card-media"><img src="${escapeHtml(recipe.heroImage)}" alt="" loading="lazy" decoding="async" /></div>`
+          ? `<div class="card-media" style="view-transition-name: vt-media-${vtSlug}"><img src="${escapeHtml(recipe.heroImage)}" alt="" loading="lazy" decoding="async" /></div>`
           : `<div class="card-typographic-banner" aria-hidden="true"><span class="banner-category">${escapeHtml(primaryCategory)}</span><span class="banner-ornament">✦</span></div>`;
 
       const tagPills = recipe.frontmatter.tags
@@ -361,7 +377,7 @@ export function renderCatalogPage(options: {
           <a class="recipe-card-link" href="${escapeHtml(recipe.url)}">
             ${mediaHtml}
             <div class="recipe-card-body">
-              <h2>${escapeHtml(recipe.frontmatter.title)}</h2>
+              <h2 style="view-transition-name: vt-title-${vtSlug}">${escapeHtml(recipe.frontmatter.title)}</h2>
               ${recipe.frontmatter.author !== undefined ? `<p class="card-author">${escapeHtml(strings.byAuthor(recipe.frontmatter.author))}</p>` : ""}
               <p class="card-desc">${escapeHtml(recipe.description)}</p>
               ${tagPills !== "" ? `<div class="card-tags">${tagPills}</div>` : ""}
@@ -442,11 +458,12 @@ export function renderRecipeDetailPage(options: {
     </div>`;
   }
 
+  const vtSlug = viewTransitionToken(recipe.slug);
   const heroAlreadyInline =
     recipe.heroImage !== undefined && recipe.htmlBody.includes(`src="${recipe.heroImage}"`);
   const heroHtml =
     recipe.heroImage !== undefined && !heroAlreadyInline
-      ? `<div class="recipe-hero"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}" decoding="async" /></div>`
+      ? `<div class="recipe-hero" style="view-transition-name: vt-media-${vtSlug}"><img src="${escapeHtml(recipe.heroImage)}" alt="${escapeHtml(recipe.frontmatter.title)}" decoding="async" /></div>`
       : "";
 
   const servingsStepperHtml =
@@ -457,13 +474,20 @@ export function renderRecipeDetailPage(options: {
         </div>`
       : "";
 
-  const bodyColumnsHtml = splitRecipeHtmlColumns(recipe.htmlBody);
+  const rawBodyColumnsHtml = splitRecipeHtmlColumns(recipe.htmlBody);
+  const bodyColumnsHtml =
+    heroAlreadyInline && recipe.heroImage !== undefined
+      ? rawBodyColumnsHtml.replace(
+          `<img class="recipe-img" src="${escapeHtml(recipe.heroImage)}"`,
+          `<img class="recipe-img" style="view-transition-name: vt-media-${vtSlug}" src="${escapeHtml(recipe.heroImage)}"`,
+        )
+      : rawBodyColumnsHtml;
 
   const bodyHtml = `
     <article class="recipe-page container">
       <header class="recipe-header">
         <a class="back-link" href="${escapeHtml(homeUrl(locale))}">← ${escapeHtml(strings.backToAllRecipes)}</a>
-        <h1>${escapeHtml(recipe.frontmatter.title)}</h1>
+        <h1 style="view-transition-name: vt-title-${vtSlug}">${escapeHtml(recipe.frontmatter.title)}</h1>
         <div class="recipe-meta-row">
           <div class="recipe-byline">
             ${recipe.frontmatter.author !== undefined ? `<span class="recipe-author">${escapeHtml(strings.byAuthor(recipe.frontmatter.author))}</span>` : ""}
@@ -512,6 +536,7 @@ export function renderRecipeDetailPage(options: {
         </div>
 
         <div class="toolbar-actions">
+          <button type="button" id="copy-ingredients-btn" class="action-chip">${escapeHtml(strings.copyIngredients)}</button>
           <button type="button" id="wake-lock-btn" class="action-chip" aria-pressed="false">${escapeHtml(strings.wakeLockLabel)}</button>
           <button type="button" id="reset-checks-btn" class="action-chip" hidden>${escapeHtml(strings.resetChecks)}</button>
         </div>

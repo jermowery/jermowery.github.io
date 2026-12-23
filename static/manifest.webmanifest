@@ -32,6 +32,10 @@
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "launch_handler": {
+    "client_mode": ["navigate-existing", "auto"]
+  },
   "background_color": "#faf7f2",
   "theme_color": "#5e2ca5",
   "categories": ["food", "lifestyle"],

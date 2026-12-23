@@ -180,6 +180,25 @@ a:hover {
   z-index: 90;
   background: var(--bg-surface);
   border-block-end: 1px solid var(--border-subtle);
+  view-transition-name: site-header;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    /* biome-ignore lint/correctness/noUnknownProperty: CSS View Transitions Level 2 @view-transition descriptor */
+    navigation: auto;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  ::view-transition-group(*) {
+    animation-duration: 220ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
 }
 
 .header-inner {
@@ -1100,6 +1119,143 @@ a:hover {
   background: var(--bg-surface);
   border: 1.5px dashed var(--border-control);
   border-radius: var(--radius-md);
+}
+
+/* Step Timer Chips & Persistent Kitchen Timers Dock */
+.step-timer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 0.45rem;
+}
+
+.step-timer-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  padding: 0.35rem 0.85rem;
+  border: 1.5px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.step-timer-chip:hover {
+  border-color: var(--accent);
+  background: var(--bg-accent-soft);
+  color: var(--accent-on-soft);
+}
+
+.timers-dock {
+  position: fixed;
+  inset-block-end: 1rem;
+  inset-inline-end: 1rem;
+  z-index: 140;
+  inline-size: min(22.5rem, calc(100vw - 2rem));
+  background: var(--bg-surface);
+  border: 2px solid var(--border-control);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 0.75rem 0.875rem;
+}
+
+.timers-dock[hidden] {
+  display: none;
+}
+
+.timers-dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: 0.5rem;
+}
+
+.timers-dock-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.timers-dock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.timer-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+}
+
+.timer-card.is-done {
+  border: 2px solid var(--accent);
+  background: var(--bg-accent-soft);
+}
+
+.timer-info {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.timer-readout {
+  font-size: 1.2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.timer-label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.timer-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.timer-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  padding: 0.25rem 0.65rem;
+  border: 1.5px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.timer-ctrl-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* Footer & Three-Option Theme Selector */

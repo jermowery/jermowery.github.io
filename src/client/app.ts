@@ -15,8 +15,37 @@ const STORAGE_TEMP_KEY = "mowery_recipes_temp_unit";
 const STORAGE_LOCALE_KEY = "mowery_recipes_locale";
 const STORAGE_THEME_KEY = "theme-mode";
 const CHECKLIST_PREFIX = "mowery_recipes_checks:";
+const TIMERS_STORAGE_KEY = "mowery_recipes_timers_v1";
 
 type ThemeMode = "system" | "light" | "dark";
+
+interface DocumentWithViewTransition {
+  readonly startViewTransition?: (updateCallback: () => void) => {
+    readonly finished: Promise<void>;
+  };
+}
+
+interface NavigatorWithBadge {
+  readonly setAppBadge?: (contents?: number) => Promise<void>;
+  readonly clearAppBadge?: () => Promise<void>;
+  readonly vibrate?: (pattern: number | readonly number[]) => boolean;
+}
+
+function runWithViewTransition(updateDom: () => void): void {
+  const prefersReduced =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const docVt = document as unknown as DocumentWithViewTransition;
+  if (!prefersReduced && typeof docVt.startViewTransition === "function") {
+    try {
+      docVt.startViewTransition(updateDom);
+      return;
+    } catch {
+      // Fallback to immediate DOM update
+    }
+  }
+  updateDom();
+}
 
 interface WakeLockSentinelLike {
   readonly released: boolean;
@@ -1157,9 +1186,421 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
         window.history.replaceState(null, "", href);
       }
       closeAutocomplete();
-      applyFilter();
+      runWithViewTransition(() => {
+        applyFilter();
+      });
     });
   }
+}
+
+function setupCopyIngredients(locale: Locale): void {
+  const copyBtn = document.getElementById("copy-ingredients-btn");
+  const recipeBody = document.getElementById("recipe-content");
+  const liveStatus = document.getElementById("kitchen-live-status");
+  if (copyBtn === null || recipeBody === null) {
+    return;
+  }
+
+  const strings = UI_STRINGS[locale];
+  const items = recipeBody.querySelectorAll<HTMLLIElement>(".ingredient-list > li");
+  if (items.length === 0) {
+    copyBtn.hidden = true;
+    return;
+  }
+
+  copyBtn.addEventListener("click", async () => {
+    const title = document.querySelector("article.recipe-page h1")?.textContent?.trim() ?? "";
+    const activeScaleBtn = document.querySelector<HTMLButtonElement>(
+      '#kitchen-toolbar button[data-scale][aria-pressed="true"]',
+    );
+    const scaleLabel = activeScaleBtn?.textContent?.trim() ?? "";
+    const headerLine =
+      scaleLabel !== "" && scaleLabel !== "1×" ? `${title} (${scaleLabel})` : title;
+
+    const lines: string[] = [];
+    if (headerLine !== "") {
+      lines.push(headerLine, "");
+    }
+    for (const li of recipeBody.querySelectorAll<HTMLLIElement>(".ingredient-list > li")) {
+      const textSource = li.querySelector<HTMLElement>(".step-text") ?? li;
+      const cleaned = (textSource.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (cleaned !== "") {
+        lines.push(`- ${cleaned}`);
+      }
+    }
+    lines.push("", window.location.href);
+
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      if (liveStatus !== null) {
+        liveStatus.textContent = strings.ingredientsCopied;
+      }
+      const originalLabel = strings.copyIngredients;
+      copyBtn.textContent = `✓ ${originalLabel}`;
+      window.setTimeout(() => {
+        copyBtn.textContent = originalLabel;
+      }, 2000);
+    } catch {
+      // Clipboard blocked in non-secure or restricted contexts
+    }
+  });
+}
+
+interface KitchenTimerEntry {
+  readonly id: string;
+  readonly label: string;
+  readonly durationSec: number;
+  remainingSec: number;
+  endTimeMs: number | null;
+  status: "running" | "paused" | "done";
+}
+
+function parseStepDurationMatches(
+  text: string,
+): ReadonlyArray<{ readonly seconds: number; readonly shortLabel: string }> {
+  const regex =
+    /\b(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|—|to|bis|a)\s*(\d+(?:[.,]\d+)?))?\s*(hours?|hrs?|stunden?|std\.?|horas?|minutes?|mins?|min\.?|minuten?|minutos?|seconds?|secs?|sekunden?|sek\.?|segundos?)\b/giu;
+  const results: Array<{ readonly seconds: number; readonly shortLabel: string }> = [];
+  const seenSec = new Set<number>();
+
+  for (const match of text.matchAll(regex)) {
+    const rawFirst = (match[1] ?? "").replace(",", ".");
+    const unitRaw = (match[3] ?? "").toLowerCase();
+    const amount = Number.parseFloat(rawFirst);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      continue;
+    }
+
+    let seconds = 0;
+    let shortLabel = "";
+    if (/^(?:h|std)/i.test(unitRaw)) {
+      if (amount > 24) {
+        continue;
+      }
+      seconds = Math.round(amount * 3600);
+      const wholeH = Math.floor(seconds / 3600);
+      const remM = Math.round((seconds % 3600) / 60);
+      shortLabel = remM > 0 ? `${wholeH}h ${remM}m` : `${wholeH}h`;
+    } else if (/^(?:m)/i.test(unitRaw)) {
+      if (amount > 720) {
+        continue;
+      }
+      seconds = Math.round(amount * 60);
+      shortLabel = seconds >= 60 ? `${Math.round(seconds / 60)}m` : `${seconds}s`;
+    } else {
+      if (amount > 3600) {
+        continue;
+      }
+      seconds = Math.round(amount);
+      shortLabel = `${seconds}s`;
+    }
+
+    if (seconds >= 10 && !seenSec.has(seconds)) {
+      seenSec.add(seconds);
+      results.push({ seconds, shortLabel });
+    }
+  }
+  return results;
+}
+
+function formatTimerClock(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.ceil(totalSeconds));
+  const hrs = Math.floor(clamped / 3600);
+  const mins = Math.floor((clamped % 3600) / 60);
+  const secs = clamped % 60;
+  const mm = String(mins).padStart(2, "0");
+  const ss = String(secs).padStart(2, "0");
+  return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function playKitchenChime(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ??
+      (window as unknown as { readonly webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (AudioCtx === undefined) {
+      return;
+    }
+    const ctx = new AudioCtx();
+    const notes = [523.25, 659.25, 783.99];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + idx * 0.16;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.46);
+    });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 1200);
+  } catch {
+    // Ignore audio context restrictions
+  }
+}
+
+function setupKitchenTimers(locale: Locale): void {
+  const dock = document.getElementById("kitchen-timers-dock");
+  const listEl = document.getElementById("kitchen-timers-list");
+  const statusEl = document.getElementById("timers-live-status");
+  if (dock === null || listEl === null) {
+    return;
+  }
+
+  const strings = UI_STRINGS[locale];
+  const navBadge = navigator as unknown as NavigatorWithBadge;
+  let timers: KitchenTimerEntry[] = [];
+  let tickHandle: number | undefined;
+
+  const loadStoredTimers = (): void => {
+    try {
+      const raw = sessionStorage.getItem(TIMERS_STORAGE_KEY);
+      if (raw === null) {
+        return;
+      }
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) {
+        return;
+      }
+      const now = Date.now();
+      const hydrated: KitchenTimerEntry[] = [];
+      for (const item of parsed) {
+        if (typeof item !== "object" || item === null) {
+          continue;
+        }
+        const rec = item as Record<string, unknown>;
+        if (
+          typeof rec["id"] !== "string" ||
+          typeof rec["label"] !== "string" ||
+          typeof rec["durationSec"] !== "number"
+        ) {
+          continue;
+        }
+        const status =
+          rec["status"] === "paused" || rec["status"] === "done" ? rec["status"] : "running";
+        const endTimeMs = typeof rec["endTimeMs"] === "number" ? rec["endTimeMs"] : null;
+        let remainingSec =
+          typeof rec["remainingSec"] === "number" ? rec["remainingSec"] : rec["durationSec"];
+        let finalStatus: "running" | "paused" | "done" = status;
+        if (status === "running" && endTimeMs !== null) {
+          remainingSec = Math.max(0, Math.ceil((endTimeMs - now) / 1000));
+          if (remainingSec <= 0) {
+            finalStatus = "done";
+          }
+        }
+        hydrated.push({
+          id: rec["id"],
+          label: rec["label"],
+          durationSec: rec["durationSec"],
+          remainingSec,
+          endTimeMs: finalStatus === "running" ? endTimeMs : null,
+          status: finalStatus,
+        });
+      }
+      timers = hydrated;
+    } catch {
+      timers = [];
+    }
+  };
+
+  const persistTimers = (): void => {
+    try {
+      if (timers.length === 0) {
+        sessionStorage.removeItem(TIMERS_STORAGE_KEY);
+      } else {
+        sessionStorage.setItem(TIMERS_STORAGE_KEY, JSON.stringify(timers));
+      }
+    } catch {
+      // Ignore storage limits
+    }
+    const activeCount = timers.filter((t) => t.status === "running").length;
+    if (activeCount > 0 && typeof navBadge.setAppBadge === "function") {
+      void navBadge.setAppBadge(activeCount).catch(() => {});
+    } else if (activeCount === 0 && typeof navBadge.clearAppBadge === "function") {
+      void navBadge.clearAppBadge().catch(() => {});
+    }
+  };
+
+  const ensureTickLoop = (): void => {
+    const hasRunning = timers.some((t) => t.status === "running");
+    if (hasRunning && tickHandle === undefined) {
+      tickHandle = window.setInterval(() => {
+        const now = Date.now();
+        let anyFinishedNow = false;
+        let finishedLabel = "";
+
+        for (const t of timers) {
+          if (t.status === "running" && t.endTimeMs !== null) {
+            const rem = Math.max(0, Math.ceil((t.endTimeMs - now) / 1000));
+            t.remainingSec = rem;
+            if (rem <= 0) {
+              t.status = "done";
+              t.endTimeMs = null;
+              anyFinishedNow = true;
+              finishedLabel = t.label;
+            } else {
+              const readout = listEl.querySelector<HTMLElement>(
+                `[data-timer-id="${t.id}"] .timer-readout`,
+              );
+              if (readout !== null) {
+                readout.textContent = formatTimerClock(rem);
+              }
+            }
+          }
+        }
+
+        if (anyFinishedNow) {
+          persistTimers();
+          renderDock();
+          playKitchenChime();
+          navBadge.vibrate?.([180, 90, 180]);
+          if (statusEl !== null) {
+            statusEl.textContent = strings.timerDoneNotice(finishedLabel);
+          }
+        }
+      }, 1000);
+    } else if (!hasRunning && tickHandle !== undefined) {
+      window.clearInterval(tickHandle);
+      tickHandle = undefined;
+    }
+  };
+
+  const renderDock = (): void => {
+    if (timers.length === 0) {
+      dock.hidden = true;
+      listEl.innerHTML = "";
+      ensureTickLoop();
+      return;
+    }
+
+    dock.hidden = false;
+    listEl.innerHTML = timers
+      .map((t) => {
+        const toggleLabel = t.status === "running" ? strings.timerPause : strings.timerResume;
+        const toggleBtnHtml =
+          t.status !== "done"
+            ? `<button type="button" class="timer-ctrl-btn" data-timer-action="toggle" data-id="${escapeHtml(t.id)}">${escapeHtml(toggleLabel)}</button>`
+            : "";
+        return `<div class="timer-card${t.status === "done" ? " is-done" : ""}" data-timer-id="${escapeHtml(t.id)}">
+          <div class="timer-info">
+            <span class="timer-readout">${escapeHtml(formatTimerClock(t.remainingSec))}</span>
+            <span class="timer-label">${escapeHtml(t.label)}</span>
+          </div>
+          <div class="timer-controls">
+            ${toggleBtnHtml}
+            <button type="button" class="timer-ctrl-btn" data-timer-action="add-min" data-id="${escapeHtml(t.id)}">${escapeHtml(strings.timerAddMinute)}</button>
+            <button type="button" class="timer-ctrl-btn" data-timer-action="dismiss" data-id="${escapeHtml(t.id)}" aria-label="${escapeHtml(strings.timerDismissLabel(t.label))}">×</button>
+          </div>
+        </div>`;
+      })
+      .join("");
+    ensureTickLoop();
+  };
+
+  const startNewTimer = (seconds: number, label: string): void => {
+    const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    timers.push({
+      id,
+      label,
+      durationSec: seconds,
+      remainingSec: seconds,
+      endTimeMs: Date.now() + seconds * 1000,
+      status: "running",
+    });
+    persistTimers();
+    renderDock();
+    if (statusEl !== null) {
+      statusEl.textContent = `${strings.timersHeading}: ${label}`;
+    }
+  };
+
+  listEl.addEventListener("click", (event: MouseEvent) => {
+    const target = event.target as HTMLElement | null;
+    const btn = target?.closest<HTMLButtonElement>("button[data-timer-action]") ?? null;
+    if (btn === null) {
+      return;
+    }
+    const action = btn.getAttribute("data-timer-action");
+    const id = btn.getAttribute("data-id");
+    const timer = timers.find((t) => t.id === id);
+    if (timer === undefined) {
+      return;
+    }
+
+    if (action === "toggle") {
+      if (timer.status === "running") {
+        if (timer.endTimeMs !== null) {
+          timer.remainingSec = Math.max(1, Math.ceil((timer.endTimeMs - Date.now()) / 1000));
+        }
+        timer.status = "paused";
+        timer.endTimeMs = null;
+      } else if (timer.status === "paused") {
+        timer.status = "running";
+        timer.endTimeMs = Date.now() + timer.remainingSec * 1000;
+      }
+    } else if (action === "add-min") {
+      timer.remainingSec += 60;
+      if (timer.status === "done") {
+        timer.status = "running";
+        timer.endTimeMs = Date.now() + timer.remainingSec * 1000;
+      } else if (timer.status === "running") {
+        timer.endTimeMs = Date.now() + timer.remainingSec * 1000;
+      }
+    } else if (action === "dismiss") {
+      timers = timers.filter((t) => t.id !== id);
+    }
+
+    persistTimers();
+    renderDock();
+  });
+
+  // Auto-detect durations inside recipe steps and inject >= 44x44px timer chips
+  const recipeBody = document.getElementById("recipe-content");
+  if (recipeBody !== null) {
+    const recipeTitle = document.querySelector("article.recipe-page h1")?.textContent?.trim() ?? "";
+    const stepContainers = recipeBody.querySelectorAll<HTMLElement>(
+      ".instruction-list > li, .recipe-steps-col > p, .recipe-single-layout > p",
+    );
+
+    for (const container of stepContainers) {
+      const textHost = container.querySelector<HTMLElement>(".step-text") ?? container;
+      const plain = textHost.textContent ?? "";
+      const durations = parseStepDurationMatches(plain);
+      if (durations.length === 0) {
+        continue;
+      }
+
+      const row = document.createElement("div");
+      row.className = "step-timer-row print-hide";
+
+      for (const dur of durations) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "step-timer-chip";
+        chip.setAttribute("data-timer-seconds", String(dur.seconds));
+        chip.innerHTML = `<span aria-hidden="true">⏱</span><span>${escapeHtml(strings.startTimerLabel(dur.shortLabel))}</span>`;
+        chip.addEventListener("click", (e: MouseEvent) => {
+          e.stopPropagation();
+          const timerName =
+            recipeTitle !== "" ? `${recipeTitle} (${dur.shortLabel})` : dur.shortLabel;
+          startNewTimer(dur.seconds, timerName);
+        });
+        row.appendChild(chip);
+      }
+
+      textHost.appendChild(row);
+    }
+  }
+
+  loadStoredTimers();
+  renderDock();
 }
 
 async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
@@ -1246,6 +1687,7 @@ async function hydrateOfflineShellIfNeeded(): Promise<Locale> {
             </div>
           </div>
           <div class="toolbar-actions">
+            <button type="button" id="copy-ingredients-btn" class="action-chip">${escapeHtml(strings.copyIngredients)}</button>
             <button type="button" id="wake-lock-btn" class="action-chip" aria-pressed="false">${escapeHtml(strings.wakeLockLabel)}</button>
             <button type="button" id="reset-checks-btn" class="action-chip" hidden>${escapeHtml(strings.resetChecks)}</button>
           </div>
@@ -1303,7 +1745,9 @@ async function init(): Promise<void> {
   setupShareAndPrint(locale);
   setupRecipeKitchenControls(locale);
   setupChecklists();
+  setupCopyIngredients(locale);
   setupWakeLock();
+  setupKitchenTimers(locale);
   setupCatalogSearchAndFilters(locale);
 }
 
