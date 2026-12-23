@@ -250,14 +250,43 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     });
     expect(undersized).toEqual([]);
 
-    // WCAG 1.4.10 Reflow at 320px width: zero horizontal document overflow
+    // WCAG 1.4.10 Reflow at 320px width: zero horizontal document OR internal chip-bar overflow, and chips wrap into multiple rows
     await page.setViewportSize({ width: 320, height: 568 });
     for (const route of ["/", "/recipes/waffles/"] as const) {
       await page.goto(`${baseUrl}${route}`, { waitUntil: "domcontentloaded" });
-      const overflowPx = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      );
-      expect(overflowPx).toBeLessThanOrEqual(1);
+      const reflowReport = await page.evaluate(() => {
+        const docOverflow = document.documentElement.scrollWidth - window.innerWidth;
+        const bar = document.querySelector<HTMLElement>(".tag-filter-bar");
+        const barOverflow = bar !== null ? bar.scrollWidth - bar.clientWidth : 0;
+        const chipTops = new Set<number>();
+        const clippedChips: string[] = [];
+        for (const chip of document.querySelectorAll<HTMLElement>(
+          ".filter-chip, .tag-pill, .action-chip:not([hidden])",
+        )) {
+          if (chip.offsetParent === null) {
+            continue;
+          }
+          const rect = chip.getBoundingClientRect();
+          chipTops.add(Math.round(rect.top));
+          if (rect.left < -0.5 || rect.right > window.innerWidth + 0.5) {
+            clippedChips.push(
+              `${chip.textContent?.trim() ?? "chip"} (${rect.left.toFixed(1)}..${rect.right.toFixed(1)})`,
+            );
+          }
+        }
+        return {
+          docOverflow,
+          barOverflow,
+          rowCount: chipTops.size,
+          clippedChips,
+        };
+      });
+      expect(reflowReport.docOverflow).toBeLessThanOrEqual(1);
+      expect(reflowReport.barOverflow).toBeLessThanOrEqual(1);
+      expect(reflowReport.clippedChips).toEqual([]);
+      if (route === "/") {
+        expect(reflowReport.rowCount).toBeGreaterThanOrEqual(2);
+      }
     }
 
     await context.close();
