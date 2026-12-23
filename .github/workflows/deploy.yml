@@ -133,8 +133,13 @@ jobs:
           ISSUE_USER: ${{ github.event.issue.user.login }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: bun run scripts/sync-content.ts
+
+      - name: Verify and commit ingested trusted recipe
+        if: github.event_name == 'issues' && steps.issue_gate.outputs.active == 'true' && steps.issue_gate.outputs.trusted == 'true'
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          bun run scripts/sync-content.ts
           bun run build && bun run check
           if [[ -n "$(git status --porcelain content/)" ]]; then
             git add content/
@@ -147,6 +152,7 @@ jobs:
         if: github.event_name == 'issues' && steps.issue_gate.outputs.active == 'true' && steps.issue_gate.outputs.trusted == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_USER: ${{ github.event.issue.user.login }}
@@ -229,6 +235,7 @@ jobs:
         if: needs.sync-and-build.outputs.comment_issue == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           LIVE_URL: ${{ needs.sync-and-build.outputs.live_url }}
           RECIPE_TITLE: ${{ needs.sync-and-build.outputs.recipe_title }}

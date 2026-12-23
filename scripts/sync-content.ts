@@ -1758,7 +1758,7 @@ export async function ingestRecipeIssue(options: IngestIssueOptions): Promise<In
   const siteOrigin = (options.siteOrigin ?? DEFAULT_SITE_ORIGIN).replace(/\/+$/, "");
   const liveUrl = `${siteOrigin}${recipeUrl(slug, locale)}`;
 
-  const githubOutput = options.githubOutputPath ?? process.env["GITHUB_OUTPUT"];
+  const githubOutput = options.githubOutputPath;
   if (githubOutput !== undefined && githubOutput.trim().length > 0) {
     const singleLineTitle = title.replace(/[\r\n]+/g, " ").trim();
     const outputLines = [
@@ -2204,8 +2204,10 @@ async function runCli(): Promise<void> {
 
   const issueBody = process.env["ISSUE_BODY"] ?? "";
   if (issueBody.trim().length > 0) {
+    const ghOutput = process.env["GITHUB_OUTPUT"];
     const ingested = await ingestRecipeIssue({
       recipesRoot: args.recipesRoot,
+      ...(ghOutput !== undefined ? { githubOutputPath: ghOutput } : {}),
     });
     console.log(
       `[sync-content] Ingested recipe issue -> ${ingested.slug}/${ingested.locale}.md (${ingested.liveUrl})`,

@@ -334,6 +334,26 @@ describe("ingestRecipeIssue", () => {
     expect(savedMd).not.toContain("Start 10m timer");
     expect(savedMd).toContain("### Broiling");
     expect(savedMd).toContain("1. This will take only 15-20 minutes in all.");
+
+    // Verify programmatic/test calls without githubOutputPath never touch process.env.GITHUB_OUTPUT
+    const sentinelOutput = join(recipesRoot, "ci_github_output_sentinel.txt");
+    writeFileSync(sentinelOutput, "title=Real Issue Recipe\n", "utf8");
+    const prevGhOut = process.env["GITHUB_OUTPUT"];
+    process.env["GITHUB_OUTPUT"] = sentinelOutput;
+    try {
+      await ingestRecipeIssue({
+        recipesRoot,
+        issueBody: pastedFromRenderedSiteIssue,
+        date: "2026-12-22",
+      });
+    } finally {
+      if (prevGhOut === undefined) {
+        Reflect.deleteProperty(process.env, "GITHUB_OUTPUT");
+      } else {
+        process.env["GITHUB_OUTPUT"] = prevGhOut;
+      }
+    }
+    expect(readFileSync(sentinelOutput, "utf8")).toBe("title=Real Issue Recipe\n");
   });
 });
 
