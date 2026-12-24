@@ -1,0 +1,70 @@
+{
+  "packageId": "dev.mowery.recipes",
+  "host": "mowery.dev",
+  "name": "Recipes",
+  "launcherName": "Recipes",
+  "display": "standalone",
+  "themeColor": "#5E2CA5",
+  "themeColorDark": "#141210",
+  "navigationColor": "#FAF7F2",
+  "navigationColorDark": "#141210",
+  "navigationDividerColor": "#E6DFD3",
+  "navigationDividerColorDark": "#2B2623",
+  "backgroundColor": "#FAF7F2",
+  "enableNotifications": false,
+  "startUrl": "/?source=pwa",
+  "iconUrl": "https://mowery.dev/icon_512.png",
+  "maskableIconUrl": "https://mowery.dev/maskable_icon_512.png",
+  "splashScreenFadeOutDuration": 250,
+  "signingKey": {
+    "path": "~/.android/keyrings/mowery-recipes-upload.jks",
+    "alias": "recipes"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 10000,
+  "shortcuts": [
+    {
+      "name": "All Recipes",
+      "shortName": "Recipes",
+      "url": "https://mowery.dev/?source=pwa",
+      "chosenIconUrl": "https://mowery.dev/icon_192.png"
+    },
+    {
+      "name": "Rezepte (Deutsch)",
+      "shortName": "Rezepte",
+      "url": "https://mowery.dev/de/?source=pwa",
+      "chosenIconUrl": "https://mowery.dev/icon_192.png"
+    },
+    {
+      "name": "Receitas (Português)",
+      "shortName": "Receitas",
+      "url": "https://mowery.dev/pt-br/?source=pwa",
+      "chosenIconUrl": "https://mowery.dev/icon_192.png"
+    }
+  ],
+  "generatorApp": "android-browser-helper-twa",
+  "webManifestUrl": "https://mowery.dev/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://mowery.dev/",
+  "minSdkVersion": 29,
+  "orientation": "default",
+  "fingerprints": [
+    {
+      "name": "upload",
+      "value": "B7:23:FE:9C:FB:64:FD:1D:7A:36:C1:19:6B:51:33:64:B7:95:F4:02:F7:26:D2:E5:F3:54:FD:07:25:B9:4E:2A"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "navigate-existing",
+  "appVersion": "1.0.0"
+}

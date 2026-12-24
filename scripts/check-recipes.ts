@@ -108,11 +108,20 @@ export function validateRepositoryContent(
 
   const assetLinksPath = join(projectRoot, "static", ".well-known", "assetlinks.json");
   if (!existsSync(assetLinksPath)) {
-    errors.push("static/.well-known/assetlinks.json must exist for ClipLoop Android App Links.");
+    errors.push("static/.well-known/assetlinks.json must exist for Android App Links.");
   } else {
-    const rawLinks = readFileSync(assetLinksPath, "utf8");
-    if (!rawLinks.includes("dev.mowery.cliploop")) {
-      errors.push("static/.well-known/assetlinks.json is missing dev.mowery.cliploop.");
+    try {
+      const parsedLinks = JSON.parse(readFileSync(assetLinksPath, "utf8")) as Array<{
+        readonly target?: { readonly package_name?: string };
+      }>;
+      const packages = new Set(parsedLinks.map((entry) => entry.target?.package_name ?? ""));
+      for (const requiredPkg of ["dev.mowery.cliploop", "dev.mowery.recipes"]) {
+        if (!packages.has(requiredPkg)) {
+          errors.push(`static/.well-known/assetlinks.json is missing ${requiredPkg}.`);
+        }
+      }
+    } catch (err: unknown) {
+      errors.push(`static/.well-known/assetlinks.json is not valid JSON: ${String(err)}`);
     }
   }
 
@@ -141,6 +150,11 @@ export function validateRepositoryContent(
       }
       if (html.includes("user-scalable=no") || html.includes("maximum-scale=1")) {
         errors.push(`Generated HTML ${rel} restricts viewport zooming.`);
+      }
+      if (html.includes("googletagmanager.com") || html.includes("google-analytics.com")) {
+        errors.push(
+          `Generated HTML ${rel} contains disallowed analytics tracker references (zero-tracking invariant).`,
+        );
       }
       if (
         !html.includes('class="skip-link"') ||

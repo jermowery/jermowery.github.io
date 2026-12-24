@@ -10,5 +10,15 @@
         "83:17:E6:BA:8F:B7:82:FF:45:0F:45:C9:13:AF:D1:38:B4:53:15:85:55:5B:53:DB:9F:CA:5C:57:B0:DC:41:92"
       ]
     }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.mowery.recipes",
+      "sha256_cert_fingerprints": [
+        "B7:23:FE:9C:FB:64:FD:1D:7A:36:C1:19:6B:51:33:64:B7:95:F4:02:F7:26:D2:E5:F3:54:FD:07:25:B9:4E:2A"
+      ]
+    }
   }
 ]

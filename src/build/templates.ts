@@ -1,4 +1,4 @@
-import { UI_STRINGS, homeUrl, recipeUrl, slugifyTag, tagUrl } from "../shared/i18n.ts";
+import { UI_STRINGS, homeUrl, privacyUrl, recipeUrl, slugifyTag, tagUrl } from "../shared/i18n.ts";
 import { escapeHtml } from "../shared/recipe-parser.ts";
 import { LOCALES, type Locale } from "../shared/types.ts";
 import type { LoadedLocaleRecipe, LoadedRecipeGroup } from "./content-loader.ts";
@@ -6,7 +6,7 @@ import type { LoadedLocaleRecipe, LoadedRecipeGroup } from "./content-loader.ts"
 export const SITE_ORIGIN = "https://mowery.dev";
 const ADD_RECIPE_ISSUE_URL =
   "https://github.com/jermowery/jermowery.github.io/issues/new?template=add-recipe.yml";
-const GOOGLE_ANALYTICS_ID = "G-TYW7RZVTRH";
+const ISSUES_URL = "https://github.com/jermowery/jermowery.github.io/issues";
 
 export interface TagCountItem {
   readonly tag: string;
@@ -268,13 +268,6 @@ export function renderPageShell(opts: PageShellOptions): string {
     {"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/feed.xml"}},{"not":{"href_matches":"/sitemap.xml"}}]},"eagerness":"moderate"}]}
   </script>
   ${opts.jsonLd !== undefined ? `<script type="application/ld+json">${opts.jsonLd}</script>` : ""}
-  <script async src="https://www.googletagmanager.com/gtag/js?id=${GOOGLE_ANALYTICS_ID}"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', '${GOOGLE_ANALYTICS_ID}');
-  </script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">${escapeHtml(strings.skipToMain)}</a>
@@ -347,6 +340,7 @@ export function renderPageShell(opts: PageShellOptions): string {
           </button>
         </div>
         <p id="theme-status" class="sr-only" aria-live="polite"></p>
+        <a class="footer-link" href="${escapeHtml(privacyUrl(opts.locale))}">${escapeHtml(strings.privacyNavLabel)}</a>
         <a class="footer-link" href="https://github.com/jermowery/jermowery.github.io" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">GitHub</a>
       </div>
     </div>
@@ -720,6 +714,51 @@ export function renderNotFoundPage(assets?: AssetManifestPaths): string {
   });
 }
 
+export function renderPrivacyPage(options: {
+  readonly locale: Locale;
+  readonly assets?: AssetManifestPaths;
+}): string {
+  const strings = UI_STRINGS[options.locale];
+  const sectionsHtml = strings.privacySections
+    .map((sec, idx) => {
+      const isLast = idx === strings.privacySections.length - 1;
+      const contactLink = isLast
+        ? ` <a href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">${escapeHtml(strings.privacyContactLabel)}</a>.`
+        : "";
+      return `      <section class="privacy-section">
+        <h2>${escapeHtml(sec.heading)}</h2>
+        <p>${escapeHtml(sec.body)}${contactLink}</p>
+      </section>`;
+    })
+    .join("\n");
+
+  const bodyHtml = `
+    <article class="privacy-page container" aria-labelledby="privacy-heading">
+      <a class="back-link" href="${escapeHtml(homeUrl(options.locale))}">← ${escapeHtml(strings.backToAllRecipes)}</a>
+      <h1 id="privacy-heading">${escapeHtml(strings.privacyTitle)}</h1>
+      <p class="privacy-updated">${escapeHtml(strings.privacyUpdated)}</p>
+      <p class="privacy-summary">${escapeHtml(strings.privacySummary)}</p>
+${sectionsHtml}
+    </article>
+  `;
+
+  return renderPageShell({
+    locale: options.locale,
+    pageTitle: `${strings.privacyTitle} | ${strings.siteTitle}`,
+    description: strings.privacySummary,
+    canonicalPath: privacyUrl(options.locale),
+    alternatePaths: {
+      en: privacyUrl("en"),
+      de: privacyUrl("de"),
+      "pt-BR": privacyUrl("pt-BR"),
+    },
+    ogImagePath: "/og/home.jpg",
+    ogType: "website",
+    ...(options.assets !== undefined ? { assets: options.assets } : {}),
+    bodyHtml,
+  });
+}
+
 export function renderSitemapXml(groups: readonly LoadedRecipeGroup[]): string {
   const urlEntries: string[] = [];
 
@@ -732,6 +771,18 @@ export function renderSitemapXml(groups: readonly LoadedRecipeGroup[]): string {
     <loc>${SITE_ORIGIN}${homeUrl(loc)}</loc>
 ${homeAlts}
     <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}/" />
+  </url>`);
+  }
+
+  const privacyAlts = LOCALES.map(
+    (loc) =>
+      `    <xhtml:link rel="alternate" hreflang="${UI_STRINGS[loc].htmlLang}" href="${SITE_ORIGIN}${privacyUrl(loc)}" />`,
+  ).join("\n");
+  for (const loc of LOCALES) {
+    urlEntries.push(`  <url>
+    <loc>${SITE_ORIGIN}${privacyUrl(loc)}</loc>
+${privacyAlts}
+    <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}${privacyUrl("en")}" />
   </url>`);
   }
 

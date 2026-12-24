@@ -95,6 +95,18 @@ bun run sync
 bun run clean
 ```
 
+### Android app (Google Play TWA)
+
+The `android/` folder wraps [mowery.dev](https://mowery.dev) in a thin Trusted Web Activity (`dev.mowery.recipes`, launcher name **Recipes**) using Google's `androidbrowserhelper` library. Recipe changes deploy directly to Android users without releasing a new app bundle. See [docs/PLAY_STORE_PUBLISHING.md](./docs/PLAY_STORE_PUBLISHING.md) for signing, Play Console setup, and automated releases via `.github/workflows/release-android.yml`.
+
+```bash
+# Run Android lint and unit tests
+bun run check:android
+
+# Regenerate Play Store listing graphics (en-US, de-DE, pt-BR)
+bun run play:assets
+```
+
 ### Automatic translations (`GEMINI_API_KEY`)
 
 In GitHub Actions, set the `GEMINI_API_KEY` repository secret so [`scripts/sync-content.ts`](./scripts/sync-content.ts) can translate new or updated recipes with Gemini (`gemini-helium` by default, configurable via `GEMINI_MODEL`). Translation errors or a missing `GEMINI_API_KEY` never fail the build; untranslated locales fall back to the original recipe language until translated.

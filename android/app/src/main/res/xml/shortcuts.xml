@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="all_recipes"
+        android:shortcutLongLabel="@string/shortcut_all_long"
+        android:shortcutShortLabel="@string/shortcut_all_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://mowery.dev/?source=pwa"
+            android:targetClass="dev.mowery.recipes.OfflineFirstTwaLauncherActivity"
+            android:targetPackage="dev.mowery.recipes" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="recipes_de"
+        android:shortcutLongLabel="@string/shortcut_de_long"
+        android:shortcutShortLabel="@string/shortcut_de_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://mowery.dev/de/?source=pwa"
+            android:targetClass="dev.mowery.recipes.OfflineFirstTwaLauncherActivity"
+            android:targetPackage="dev.mowery.recipes" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="recipes_pt"
+        android:shortcutLongLabel="@string/shortcut_pt_long"
+        android:shortcutShortLabel="@string/shortcut_pt_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://mowery.dev/pt-br/?source=pwa"
+            android:targetClass="dev.mowery.recipes.OfflineFirstTwaLauncherActivity"
+            android:targetPackage="dev.mowery.recipes" />
+    </shortcut>
+</shortcuts>

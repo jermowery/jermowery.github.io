@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Recipes</string>
+    <string name="offline_first_title">Du bist offline</string>
+    <string name="offline_first_message">Verbinde dich einmal mit dem Internet, um das Kochbuch für die Offline-Nutzung zu speichern.</string>
+    <string name="offline_first_retry">Erneut versuchen</string>
+    <string name="shortcut_all_short">Alle</string>
+    <string name="shortcut_all_long">Alle Rezepte</string>
+    <string name="shortcut_de_short">Deutsch</string>
+    <string name="shortcut_de_long">Rezepte (Deutsch)</string>
+    <string name="shortcut_pt_short">Português</string>
+    <string name="shortcut_pt_long">Receitas (Português)</string>
+</resources>

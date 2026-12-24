@@ -39,6 +39,14 @@
   "background_color": "#faf7f2",
   "theme_color": "#5e2ca5",
   "categories": ["food", "lifestyle"],
+  "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "play",
+      "url": "https://play.google.com/store/apps/details?id=dev.mowery.recipes",
+      "id": "dev.mowery.recipes"
+    }
+  ],
   "shortcuts": [
     {
       "name": "All Recipes",

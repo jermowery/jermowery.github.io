@@ -39,14 +39,17 @@ Context, architectural invariants, and daily commands for coding agents working 
   - `check-recipes.ts` — Validates absence of legacy Hugo artifacts, all recipe folders/frontmatter/images, required root domain files, and baseline HTML accessibility invariants across every generated `.html` file in `dist/`.
   - `sync-content.ts` — Self-healing frontmatter/folder normalizer, GitHub Issue Form recipe importer, and hash-protected non-blocking Gemini REST translator (`gemini-helium` default).
 - `tests/` — `bun test` suites (`parser.test.ts`, `recipes.test.ts`, `sync-content.test.ts`, and `a11y.test.ts` running real headless Chromium & Firefox Playwright + `axe-core` WCAG 2.2 AA scans).
+- `android/` — Thin Trusted Web Activity (`dev.mowery.recipes`, Gradle `9.1.0` + AGP `9.0.1` + `androidbrowserhelper:2.8.0`) wrapping `https://mowery.dev/?source=pwa` with an offline-first retry screen (`OfflineFirstTwaLauncherActivity.kt`), localized Play Store metadata/assets (`android/fastlane/metadata/android/{en-US,de-DE,pt-BR}/`), and automated tag releases (`.github/workflows/release-android.yml`).
 - `.agents/skills/` — Workspace agent skills for recipe authoring, parser/unit changes, PWA/SEO/social cards, accessibility, and plain writing.
 
 ---
 
 ## 3. Non-Negotiable Invariants
 
-1. **Preserve Domain & Android App Links**:
-   - `dist/CNAME` (`mowery.dev`) and `dist/.well-known/assetlinks.json` (verifying `dev.mowery.cliploop`) **must** exist at the root of every build output without modification.
+1. **Preserve Domain, Zero Tracking, & Android App Links**:
+   - `dist/CNAME` (`mowery.dev`) and `dist/.well-known/assetlinks.json` (verifying **both** `dev.mowery.cliploop` and `dev.mowery.recipes`) **must** exist at the root of every build output without dropping either package.
+   - Keep `android/app/src/main/AndroidManifest.xml` App Links scoped away from `/cliploop/app` so ClipLoop remains owned by `dev.mowery.cliploop`.
+   - Zero analytics, cookies, or tracking scripts (`googletagmanager.com` / `google-analytics.com` forbidden in generated HTML and enforced by `scripts/check-recipes.ts`), backing the localized `/privacy/`, `/de/privacy/`, and `/pt-br/privacy/` pages and Play Data Safety declaration.
    - Preserve existing `/recipes/<slug>/` URL slugs so historical links and bookmarks never 404.
 2. **Strictest TypeScript & Biome Cleanliness**:
    - Never use `any`, `@ts-ignore`, `@ts-expect-error`, or non-null assertions (`!`). Both `tsconfig.json` (DOM/Bun) and `src/sw/tsconfig.json` (WebWorker) must pass `tsc --noEmit` with zero errors.

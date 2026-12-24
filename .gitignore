@@ -3,3 +3,15 @@ dist/
 .cache/
 *.log
 .DS_Store
+
+# Android & Play Store signing (never commit secrets or build outputs)
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.jks
+*.keystore
+*-service-account.json
+play-service-account*.json

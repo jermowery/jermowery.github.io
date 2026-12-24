@@ -1,0 +1,11 @@
+Recipes bringt die Familien- und Freundes-Rezeptsammlung von mowery.dev mit vollem Offline-Support, ohne Werbung und ohne Tracking auf Android.
+
+Funktionen:
+• Offline-Kochbuch: Rezepte werden nach dem ersten Öffnen automatisch gespeichert und sind in der Küche auch ohne WLAN griffbereit.
+• Mengen skalieren: Zutaten sofort von 0,5x bis 3x anpassen oder die gewünschte Portionenanzahl direkt eingeben.
+• Einheiten & Ofentemperatur: Zwischen Original, US und Metrisch wechseln und Ofentemperaturen zwischen °F und °C umrechnen.
+• Küchentimer: Mehrere Timer direkt aus einzelnen Zubereitungsschritten starten, pausieren oder um eine Minute verlängern.
+• Abhakbare Zutaten & Schritte: Behalte beim Kochen den Überblick und kopiere die gesamte Zutatenliste mit einem Tipp.
+• Mehrsprachig: Rezepte auf Englisch, Deutsch und Brasilianischem Portugiesisch.
+• Angenehm lesbar: Display beim Kochen wach halten, blitzschnelle Suche mit Vorschlägen sowie System-, Hell- und Dunkelmodus.
+• Kein Tracking: Keine Benutzerkonten, keine Werbung, keine Cookies, keine Analyse-Tools.

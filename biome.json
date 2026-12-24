@@ -7,7 +7,14 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "ignore": ["dist/**", "node_modules/**", ".cache/**"]
+    "ignore": [
+      "dist/**",
+      "node_modules/**",
+      ".cache/**",
+      "android/.gradle/**",
+      "android/**/build/**",
+      "android/fastlane/**"
+    ]
   },
   "formatter": {
     "enabled": true,

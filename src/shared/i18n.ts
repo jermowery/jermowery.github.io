@@ -60,6 +60,12 @@ export interface UiStrings {
   readonly notFoundTitle: string;
   readonly notFoundBody: string;
   readonly notFoundSuggestionsHeading: string;
+  readonly privacyNavLabel: string;
+  readonly privacyTitle: string;
+  readonly privacyUpdated: string;
+  readonly privacySummary: string;
+  readonly privacySections: ReadonlyArray<{ readonly heading: string; readonly body: string }>;
+  readonly privacyContactLabel: string;
   readonly languageNames: Readonly<Record<Locale, string>>;
 }
 
@@ -144,6 +150,30 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     notFoundBody:
       "We couldn't find a recipe at that address. Search above or check the closest matches below.",
     notFoundSuggestionsHeading: "Closest matching recipes",
+    privacyNavLabel: "Privacy",
+    privacyTitle: "Privacy Policy",
+    privacyUpdated: "Last updated: December 2026",
+    privacySummary:
+      "Recipes (mowery.dev and the dev.mowery.recipes Android app) collects zero personal data. There are no accounts, no ads, no cookies, no analytics, and no tracking.",
+    privacySections: [
+      {
+        heading: "Zero Data Collection & No Tracking",
+        body: "Neither the website nor the Android app collects, sells, or shares personal information. We do not embed Google Analytics, advertising SDKs, telemetry, or third-party tracking scripts.",
+      },
+      {
+        heading: "Local Device Storage Only",
+        body: "Preferences such as your color theme, serving scale, unit system, checked ingredients, active kitchen timers, and the offline recipe cache are stored strictly on your device using standard browser storage (localStorage, sessionStorage, and Cache Storage). That data never leaves your device.",
+      },
+      {
+        heading: "Optional Recipe Contributions via GitHub",
+        body: "Choosing Add Recipe or Edit on GitHub opens GitHub in your browser. Any public recipe issue or pull request you submit there is governed by GitHub's privacy policy. The Recipes app itself has no login or account system.",
+      },
+      {
+        heading: "Contact",
+        body: "If you have questions about this policy, open an issue in the public repository:",
+      },
+    ],
+    privacyContactLabel: "mowery.dev Issues on GitHub",
     languageNames: LANGUAGE_NAMES_EN,
   },
   de: {
@@ -208,6 +238,30 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     notFoundBody:
       "Unter dieser Adresse wurde kein Rezept gefunden. Nutze die Suche oben oder schau dir ähnliche Rezepte unten an.",
     notFoundSuggestionsHeading: "Ähnliche Rezepte",
+    privacyNavLabel: "Datenschutz",
+    privacyTitle: "Datenschutzerklärung",
+    privacyUpdated: "Stand: Dezember 2026",
+    privacySummary:
+      "Recipes (mowery.dev und die Android-App dev.mowery.recipes) erhebt keinerlei personenbezogene Daten. Es gibt keine Benutzerkonten, keine Werbung, keine Cookies, keine Analyse-Tools und kein Tracking.",
+    privacySections: [
+      {
+        heading: "Keine Datenerhebung & kein Tracking",
+        body: "Weder die Website noch die Android-App erheben, verkaufen oder teilen personenbezogene Daten. Es werden weder Google Analytics noch Werbe-SDKs, Telemetrie oder Tracker von Drittanbietern eingebunden.",
+      },
+      {
+        heading: "Ausschließlich lokale Speicherung",
+        body: "Einstellungen wie Farbschema, Portionsfaktor, Einheitensystem, abgehakte Zutaten, aktive Küchentimer und der Offline-Rezeptcache werden ausschließlich lokal auf deinem Gerät (localStorage, sessionStorage und Cache Storage) gespeichert und niemals übertragen.",
+      },
+      {
+        heading: "Optionale Rezeptbeiträge über GitHub",
+        body: "Über „Rezept hinzufügen“ oder „Auf GitHub bearbeiten“ wird GitHub in deinem Browser geöffnet. Öffentliche Issues oder Pull Requests unterliegen der Datenschutzerklärung von GitHub. Die App selbst besitzt kein Konto-System.",
+      },
+      {
+        heading: "Kontakt",
+        body: "Bei Fragen zu dieser Datenschutzerklärung erstelle bitte ein Issue im öffentlichen Repository:",
+      },
+    ],
+    privacyContactLabel: "mowery.dev Issues auf GitHub",
     languageNames: LANGUAGE_NAMES_DE,
   },
   "pt-BR": {
@@ -272,6 +326,30 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     notFoundBody:
       "Não encontramos nenhuma receita neste endereço. Use a busca acima ou veja receitas parecidas abaixo.",
     notFoundSuggestionsHeading: "Receitas parecidas",
+    privacyNavLabel: "Privacidade",
+    privacyTitle: "Política de Privacidade",
+    privacyUpdated: "Última atualização: dezembro de 2026",
+    privacySummary:
+      "O Recipes (mowery.dev e o aplicativo Android dev.mowery.recipes) não coleta nenhum dado pessoal. Não há contas, anúncios, cookies, ferramentas de análise ou rastreamento.",
+    privacySections: [
+      {
+        heading: "Zero Coleta de Dados e Sem Rastreamento",
+        body: "Nem o site nem o aplicativo Android coletam, vendem ou compartilham informações pessoais. Não incluímos Google Analytics, SDKs de anúncios, telemetria ou scripts de rastreamento de terceiros.",
+      },
+      {
+        heading: "Armazenamento Apenas Local no Dispositivo",
+        body: "Preferências como tema de cores, escala de porções, sistema de unidades, ingredientes marcados, timers de cozinha ativos e o cache offline de receitas ficam salvos exclusivamente no seu dispositivo (localStorage, sessionStorage e Cache Storage) e nunca são enviados para nenhum servidor.",
+      },
+      {
+        heading: "Contribuições Opcionais via GitHub",
+        body: "Ao escolher Adicionar Receita ou Editar no GitHub, o GitHub é aberto no navegador. Qualquer issue ou pull request público enviado segue a política de privacidade do GitHub. O aplicativo não possui login nem cadastro.",
+      },
+      {
+        heading: "Contato",
+        body: "Se tiver dúvidas sobre esta política, abra uma issue no repositório público:",
+      },
+    ],
+    privacyContactLabel: "Issues do mowery.dev no GitHub",
     languageNames: LANGUAGE_NAMES_PT,
   },
 };
@@ -291,6 +369,10 @@ export function homeUrl(locale: Locale): string {
 
 export function tagUrl(tagSlug: string, locale: Locale): string {
   return `${localePrefix(locale)}/tags/${tagSlug}/`;
+}
+
+export function privacyUrl(locale: Locale): string {
+  return `${localePrefix(locale)}/privacy/`;
 }
 
 export function slugifyTag(tag: string): string {

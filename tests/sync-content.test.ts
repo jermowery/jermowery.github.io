@@ -747,9 +747,6 @@ describe("end-to-end GitHub Issue pipeline against full build, static checks, an
     const browser = await chromium.launch({ headless: true });
     try {
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-      await context.route("https://www.googletagmanager.com/**", (route) =>
-        route.fulfill({ status: 204, body: "" }),
-      );
       const page = await context.newPage();
 
       for (const route of [

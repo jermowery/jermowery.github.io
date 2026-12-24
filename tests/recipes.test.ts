@@ -42,9 +42,22 @@ describe("migrated recipe catalog & full static build", () => {
 
     const distDir = join(projectRoot, "dist");
     expect(readFileSync(join(distDir, "CNAME"), "utf8").trim()).toBe("mowery.dev");
-    expect(readFileSync(join(distDir, ".well-known", "assetlinks.json"), "utf8")).toContain(
-      "dev.mowery.cliploop",
-    );
+    const assetLinksRaw = readFileSync(join(distDir, ".well-known", "assetlinks.json"), "utf8");
+    expect(assetLinksRaw).toContain("dev.mowery.cliploop");
+    expect(assetLinksRaw).toContain("dev.mowery.recipes");
+
+    // Verify zero-tracking localized privacy pages exist & contain no Google Analytics
+    for (const privRel of [
+      "privacy/index.html",
+      "de/privacy/index.html",
+      "pt-br/privacy/index.html",
+    ]) {
+      const privPath = join(distDir, privRel);
+      expect(existsSync(privPath)).toBe(true);
+      const privHtml = readFileSync(privPath, "utf8");
+      expect(privHtml).not.toContain("googletagmanager.com");
+      expect(privHtml).not.toContain("google-analytics.com");
+    }
 
     const robots = readFileSync(join(distDir, "robots.txt"), "utf8");
     expect(robots).toContain("Allow: /");
@@ -84,6 +97,7 @@ describe("migrated recipe catalog & full static build", () => {
     expect(Bun.file(join(distDir, "icon_512.png")).size).toBeLessThan(100_000);
 
     const homeHtml = readFileSync(join(distDir, "index.html"), "utf8");
+    expect(homeHtml).not.toContain("googletagmanager.com");
     expect(homeHtml).toMatch(/href="\/css\/style\.[a-f0-9]{10}\.css"/);
     expect(homeHtml).toMatch(/src="\/js\/app\.[a-f0-9]{10}\.js"/);
     expect(homeHtml).toContain("-thumb.webp 600w");

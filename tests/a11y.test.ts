@@ -37,10 +37,6 @@ beforeAll(async () => {
     port: 0,
     fetch(req) {
       const url = new URL(req.url);
-      // Stub external Google Analytics script in tests so pages settle immediately offline
-      if (url.pathname.startsWith("/gtag/")) {
-        return new Response("", { status: 204 });
-      }
       const decoded = decodeURIComponent(url.pathname);
       const safeRel = normalize(decoded).replace(/^(\.\.(\/|\\|$))+/, "");
       let candidate = join(distDir, safeRel);
@@ -134,6 +130,8 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     "/de/recipes/fondue/",
     "/de/recipes/waffles/",
     "/pt-br/",
+    "/privacy/",
+    "/de/privacy/",
   ] as const;
 
   test("passes axe-core with zero violations across routes in both light and dark modes", async () => {
@@ -146,9 +144,6 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
         viewport: { width: 1280, height: 800 },
         colorScheme: scheme,
       });
-      await context.route("https://www.googletagmanager.com/**", (route) =>
-        route.fulfill({ status: 204, body: "" }),
-      );
       const page = await context.newPage();
 
       for (const route of routesToScan) {
@@ -175,9 +170,6 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
       viewport: { width: 1280, height: 900 },
       colorScheme: "light",
     });
-    await context.route("https://www.googletagmanager.com/**", (route) =>
-      route.fulfill({ status: 204, body: "" }),
-    );
     const page = await context.newPage();
     await page.goto(`${baseUrl}/recipes/waffles/`, { waitUntil: "domcontentloaded" });
 
@@ -214,9 +206,6 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
       hasTouch: true,
       isMobile: true,
     });
-    await context.route("https://www.googletagmanager.com/**", (route) =>
-      route.fulfill({ status: 204, body: "" }),
-    );
     const page = await context.newPage();
 
     await page.goto(`${baseUrl}/recipes/waffles/`, { waitUntil: "domcontentloaded" });
@@ -237,6 +226,7 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
         ".servings-input",
         ".action-chip:not([hidden])",
         ".theme-mode-btn",
+        ".footer-link",
         ".tag-pill",
         ".checkable-item",
       ];
@@ -309,9 +299,6 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
       viewport: { width: 1280, height: 800 },
       colorScheme: "dark",
     });
-    await context.route("https://www.googletagmanager.com/**", (route) =>
-      route.fulfill({ status: 204, body: "" }),
-    );
     const page = await context.newPage();
     await page.goto(`${baseUrl}/recipes/waffles/`, { waitUntil: "domcontentloaded" });
 
@@ -395,9 +382,6 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
       viewport: { width: 1280, height: 800 },
       colorScheme: "light",
     });
-    await offlineContext.route("https://www.googletagmanager.com/**", (route) =>
-      route.fulfill({ status: 204, body: "" }),
-    );
     const offlinePage = await offlineContext.newPage();
 
     await offlinePage.goto(`${baseUrl}/offline-shell.html`, { waitUntil: "networkidle" });
@@ -433,9 +417,6 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
           viewport: { width: 1280, height: 800 },
           colorScheme: "dark",
         });
-        await ffContext.route("https://www.googletagmanager.com/**", (route) =>
-          route.fulfill({ status: 204, body: "" }),
-        );
         const ffPage = await ffContext.newPage();
 
         for (const route of ["/", "/recipes/waffles/"] as const) {
@@ -462,9 +443,6 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
       viewport: { width: 1280, height: 800 },
       colorScheme: "light",
     });
-    await context.route("https://www.googletagmanager.com/**", (route) =>
-      route.fulfill({ status: 204, body: "" }),
-    );
     const page = await context.newPage();
 
     // 1. Catalog page (/): typing 1+ chars opens autocomplete listbox, highlights matches, and filters grid
@@ -538,9 +516,6 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
       viewport: { width: 1280, height: 800 },
       colorScheme: "light",
     });
-    await context.route("https://www.googletagmanager.com/**", (route) =>
-      route.fulfill({ status: 204, body: "" }),
-    );
     const page = await context.newPage();
 
     // 1. Hold back recipe WebP image delivery to prove placeholder frame holds exact dimensions with zero layout shift

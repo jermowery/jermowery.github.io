@@ -8,13 +8,14 @@ import {
   renderCatalogPage,
   renderNotFoundPage,
   renderOfflineShellPage,
+  renderPrivacyPage,
   renderRecipeDetailPage,
   renderRobotsTxt,
   renderRssFeedXml,
   renderSitemapXml,
   splitRecipeHtmlColumns,
 } from "../src/build/templates.ts";
-import { homeUrl, localePrefix, slugifyTag, tagUrl } from "../src/shared/i18n.ts";
+import { homeUrl, localePrefix, privacyUrl, slugifyTag, tagUrl } from "../src/shared/i18n.ts";
 import {
   LOCALES,
   type Locale,
@@ -256,7 +257,11 @@ export async function buildSite(
     }
   }
 
-  // 6. Write /offline-shell.html, /404.html, /sitemap.xml, /feed.xml, /robots.txt
+  // 6. Write localized /privacy/ pages, /offline-shell.html, /404.html, /sitemap.xml, /feed.xml, /robots.txt
+  for (const locale of LOCALES) {
+    writePageFile(distDir, privacyUrl(locale), renderPrivacyPage({ locale, assets }));
+    htmlPagesWritten += 1;
+  }
   writePageFile(distDir, "/offline-shell.html", renderOfflineShellPage(assets));
   writePageFile(distDir, "/404.html", renderNotFoundPage(assets));
   htmlPagesWritten += 2;
@@ -300,6 +305,7 @@ export async function buildSite(
     "/",
     "/de/",
     "/pt-br/",
+    "/privacy/",
     "/offline-shell.html",
     "/404.html",
     assets.cssPath,

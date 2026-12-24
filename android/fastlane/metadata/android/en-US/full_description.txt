@@ -1,0 +1,11 @@
+Recipes brings the mowery.dev family and friends cookbook to Android with full offline support, zero ads, and zero tracking.
+
+Features:
+• Offline-first cookbook: Save recipes automatically after your first visit so they are always ready in the kitchen, even without Wi-Fi.
+• Instant serving scaling: Scale ingredients smoothly from 1/2x to 3x or type an exact serving count with clean kitchen fractions.
+• Unit & oven conversions: Switch between As Written, US, and Metric measurements, and convert oven temperatures between °F and °C.
+• Built-in kitchen timers: Start one or more countdown timers directly from recipe steps, pause, add a minute, and get audio alerts across pages.
+• Step-by-step checkboxes: Check off ingredients and instructions as you cook, and copy the full ingredient list to your clipboard in one tap.
+• Multilingual: Read recipes in English, German (Deutsch), and Brazilian Portuguese (Português).
+• Comfortable reading: Keep your screen awake while cooking, filter by tag or instant search autocomplete, and choose System, Light, or Dark mode.
+• Zero tracking: No accounts, no ads, no cookies, no analytics, and no personal data collected.
