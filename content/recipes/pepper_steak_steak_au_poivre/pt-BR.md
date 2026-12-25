@@ -6,6 +6,9 @@ description: "Adaptado de Renate Vonessen (e Julia Child)"
 servings: 4
 tags:
   - dinner
+images:
+  - "./pepper_steak_steak_au_poivre.webp"
+featured_image: "./pepper_steak_steak_au_poivre.webp"
 translation_status: "auto"
 translated_from: "en"
 source_body_hash: "6df7f73aae932eb07d734f0b7bd1bdc335e98ca4036c5bd70b5ec09d47d70837"

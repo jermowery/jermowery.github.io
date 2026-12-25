@@ -6,6 +6,9 @@ description: "Modified from Renate Vonessen (and Julia Child)"
 servings: 4
 tags:
   - dinner
+images:
+  - "./pepper_steak_steak_au_poivre.webp"
+featured_image: "./pepper_steak_steak_au_poivre.webp"
 translation_status: "human"
 ---
 
