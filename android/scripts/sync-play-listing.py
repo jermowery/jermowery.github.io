@@ -89,16 +89,43 @@ def api_request(
             return err.code, raw
 
 
+def mint_impersonated_access_token(sa_email: str) -> str:
+    user_tok = subprocess.check_output(
+        ["gcloud", "auth", "print-access-token", "--quiet"],
+        text=True,
+    ).strip()
+    quota_project = sa_email.split("@", 1)[1].split(".", 1)[0]
+    url = f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{sa_email}:generateAccessToken"
+    body = json.dumps({"scope": [SCOPE]}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "Authorization": f"Bearer {user_tok}",
+            "X-Goog-User-Project": quota_project,
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read().decode("utf-8"))["accessToken"]
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(f"Usage: {sys.argv[0]} <play-service-account.json>", file=sys.stderr)
+    if len(sys.argv) == 3 and sys.argv[1] == "--impersonate":
+        token = mint_impersonated_access_token(sys.argv[2])
+    elif len(sys.argv) == 2 and not sys.argv[1].startswith("--"):
+        sa = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+        token = mint_access_token(sa)
+    else:
+        print(
+            f"Usage: {sys.argv[0]} <play-service-account.json> | --impersonate <sa-email>",
+            file=sys.stderr,
+        )
         return 2
 
-    sa = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
     android_root = pathlib.Path(__file__).resolve().parent.parent
     meta_root = android_root / "fastlane" / "metadata" / "android"
-
-    token = mint_access_token(sa)
     edits_url = f"{API_BASE}/applications/{PACKAGE_NAME}/edits"
     status, edit_resp = api_request("POST", edits_url, token, body=b"{}")
     if status >= 300:
@@ -135,6 +162,7 @@ def main() -> int:
             ("icon", [images_dir / "icon.png"]),
             ("featureGraphic", [images_dir / "featureGraphic.png"]),
             ("phoneScreenshots", sorted((images_dir / "phoneScreenshots").glob("*.png"))),
+            ("sevenInchScreenshots", sorted((images_dir / "tenInchScreenshots").glob("*.png"))),
             ("tenInchScreenshots", sorted((images_dir / "tenInchScreenshots").glob("*.png"))),
         ]
 
