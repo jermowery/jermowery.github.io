@@ -6,29 +6,43 @@ Recipe updates and web deployments go live **instantly** without uploading a new
 
 ---
 
-## Already Completed Automatically
+## Status (Completed)
 
-- Upload keystore generated at `~/.android/keyrings/mowery-recipes-upload.jks` (alias `recipes`, passwords in `~/.android/keyrings/mowery-recipes-upload.env` with `chmod 600` — **back up both files offline!**).
-- GitHub Actions signing secrets configured on `jermowery/jermowery.github.io`:
-  - `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`
-- Signed first-upload Android App Bundle ready at:
-  - `~/.android/keyrings/mowery-recipes-1.0.0.aab`
-- Digital Asset Links updated at `static/.well-known/assetlinks.json` (preserving `dev.mowery.cliploop` alongside `dev.mowery.recipes`).
-- Google Analytics removed from `mowery.dev`; localized zero-tracking privacy policies live at:
-  - `https://mowery.dev/privacy/`
-  - `https://mowery.dev/de/privacy/`
-  - `https://mowery.dev/pt-br/privacy/`
-- Localized Play Store copy & graphics staged under `android/fastlane/metadata/android/{en-US,de-DE,pt-BR}/`:
-  - `title.txt`: `Recipes`
-  - `short_description.txt` & `full_description.txt`
-  - `images/icon.png` (`512x512` opaque PNG)
-  - `images/featureGraphic.png` (`1024x500` PNG)
-  - `images/phoneScreenshots/*.png` (`1080x1920`, 4 per locale)
-  - `images/tenInchScreenshots/*.png` (`1920x1200`, 2 per locale)
+- **Play Console App:** `Recipes` (`dev.mowery.recipes`, App ID `4972641530432641388`, direct Production access).
+- **Signing & Keystore:**
+  - Upload keystore: `~/.android/keyrings/mowery-recipes-upload.jks` (alias `recipes`, passwords in `~/.android/keyrings/mowery-recipes-upload.env`, `chmod 600` — **back up both files offline!**).
+  - Upload key SHA-256: `B7:23:FE:9C:FB:64:FD:1D:7A:36:C1:19:6B:51:33:64:B7:95:F4:02:F7:26:D2:E5:F3:54:FD:07:25:B9:4E:2A`
+  - Play App Signing SHA-256: `96:3D:8C:B3:77:A3:95:E0:1D:F2:E4:24:2E:14:99:0E:93:28:3C:D8:00:07:BC:0A:42:EE:05:4E:35:96:F5:6A`
+  - First-upload signed bundle (343 KB): `~/.android/keyrings/mowery-recipes-1.0.0.aab`
+- **GitHub Actions Secrets** on `jermowery/jermowery.github.io`:
+  - `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON` (`cliploop-play-publisher@android-video-to-gif.iam.gserviceaccount.com`, granted 9 app permissions on `dev.mowery.recipes`).
+- **Digital Asset Links & Deep Links:**
+  - Live at `https://mowery.dev/.well-known/assetlinks.json` (both `dev.mowery.recipes` fingerprints + `dev.mowery.cliploop` preserved).
+  - Play Console Deep Links reports **All links working — No issues found** across all 9 recipe paths (keeping `/cliploop/app` owned by `dev.mowery.cliploop`).
+- **Zero Tracking & Privacy Policy:**
+  - Google Analytics removed from `mowery.dev`; localized privacy policies live at `https://mowery.dev/privacy/`, `/de/privacy/`, and `/pt-br/privacy/`.
+  - All 10 App Content declarations completed (No ads, No data collected/shared, Food & Drink category, All ages IARC).
+- **Localized Store Listings & Release `1.0.0` (`10000`):**
+  - Synced via `android/scripts/sync-play-listing.py` for `en-US`, `de-DE`, and `pt-BR` (`title.txt` = `Recipes`, short/full descriptions, `512×512` icon, `1024×500` feature graphic, four `1080×1920` phone screenshots, and two `1920×1200` 7-inch & 10-inch tablet screenshots per locale).
+  - Internal testing opt-in link: `https://play.google.com/apps/internaltest/4701698028145812094` (testers: `jermowery@gmail.com`, `jeremy@mowery.dev`).
+  - Production `1.0.0` (`177` countries/regions + rest of world) submitted for Google Play review (`Managed publishing` off — goes live automatically upon approval).
 
 ---
 
-## One-Time Google Play Console Steps
+## Automated Future Releases
+
+Recipe and site updates deploy directly to Android users without a new Play Store release. Only ship a new `.aab` when changing Android manifest settings, icons, target SDK, or launcher behavior:
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+`.github/workflows/release-android.yml` will build, verify (`check-aab-compliance.py`), publish a GitHub Release, upload the `.aab` to Google Play, and sync localized store listings automatically.
+
+---
+
+## Initial Setup Reference (If Rebuilding From Scratch)
 
 Google Play requires creating the app shell and uploading the first `.aab` manually once before automated API publishing works:
 
