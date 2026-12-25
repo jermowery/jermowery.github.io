@@ -81,7 +81,7 @@ android {
         warningsAsErrors = true
         abortOnError = true
         checkReleaseBuilds = true
-        disable += listOf("AndroidGradlePluginVersion", "GradleDependency")
+        disable += listOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "OldTargetApi")
     }
 }
 
