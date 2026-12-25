@@ -20,7 +20,8 @@ Every build into `dist/` must contain:
   - Separate `"purpose": "any"` and `"purpose": "maskable"` icon objects and `"launch_handler"`.
   - `"prefer_related_applications": true` with both Google Play (`dev.mowery.recipes`) and `webapp` entries in `related_applications`.
   - Richer Install UI `screenshots` (`narrow` and `wide` localized WebP images emitted under `dist/pwa/{en,de,pt-br}/`) and shortcut `icons`.
-  - `GET` `share_target` pointing to `/?source=share`, `/de/?source=share`, or `/pt-br/?source=share`, parsed by `extractInitialSearchQuery()` in `src/client/app.ts`.
+  - `GET` `share_target` pointing to `/?source=share`, `/de/?source=share`, or `/pt-br/?source=share`, parsed by `src/client/search.ts`.
+  - Generated manifests are emitted only to `dist/` (never mutating tracked `static/manifest.webmanifest`).
 - Localized zero-tracking privacy pages at `dist/privacy/`, `dist/de/privacy/`, and `dist/pt-br/privacy/` (backing Google Play Data Safety).
 - `dist/404.html` (themed 404 page with Dice-bigram fuzzy recipe recovery)
 - `dist/sw.js`, `dist/offline-shell.html`, per-locale `dist/recipes-offline.{en,de,pt-br}.json`, and full `dist/recipes-offline.json`
@@ -29,12 +30,12 @@ Every build into `dist/` must contain:
 ## 2. Online-First Service Worker (`src/sw/sw.ts`) & Client Shell
 
 - Stamp `CACHE_NAME = "mowery-recipes-<buildHash>"` via `Bun.build({ define: ... })`, enable **Navigation Preload** (`self.registration.navigationPreload.enable()`), and purge older caches on `activate`.
-- **Pre-cache during `install` vs background warm-up on `activate`**: Keep the blocking `install` list compact (core shell HTML, localized manifests, `/offline-shell.html`, `/404.html`, hashed CSS/JS, `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png`, and 192px icons), and warm `/recipes-offline.{en,de,pt-br}.json` + `/recipes-offline.json` non-blockingly on `activate`. Never call `cache.addAll()` on 150+ individual recipe HTML pages or glob strings (`/*.webp`).
+- **Pre-cache during `install` vs background warm-up on `activate`**: Keep the blocking `install` list compact (`{ cache: "reload" }`), and run deduplicated `WARM_URLS` (per-locale bundles only) inside `event.waitUntil()` on `activate`. Keep recipe images in the stable `mowery-recipes-images-v1` cache, serve hashed CSS/JS cache-first, and catch `cache.put()` errors safely.
 - **Navigation / HTML fetch strategy**:
-  1. Await `event.preloadResponse` when available, otherwise `fetchWithTimeout(request, 2500)`.
-  2. Cache and return the network response **only** when `response.ok` (`status === 200`; never cache `404` responses as valid recipes).
-  3. On timeout or offline failure: return `caches.match(normalizedUrl)` if previously visited; for query-string catalog navigations (such as `share_target` `/?source=share&q=...`), fall back to the path-only cached catalog URL (`/`, `/de/`, `/pt-br/`); otherwise for `/recipes/<slug>/` (including `/de/recipes/<slug>/` and `/pt-br/recipes/<slug>/`) return cached `/offline-shell.html`, which hydrates the recipe from `/recipes-offline.<locale>.json` / `/recipes-offline.json`.
-- **Theme & native app linkage**: Keep `<meta name="theme-color">` synced dynamically in `src/build/templates.ts` and `src/client/app.ts` (`#faf7f2` light / `#161412` dark). Hide `#play-store-footer-link` automatically via `@media (display-mode: standalone)` in `static/css/style.css` and `setupRelatedAppDetection()` (`navigator.getInstalledRelatedApps()`) in `src/client/app.ts`.
+  1. Await timed `event.preloadResponse` when available, otherwise fetch with `AbortSignal.timeout()`.
+  2. Cache and return the network response **only** when `response.ok` and `!response.redirected`; treat `5xx` responses as failures falling back to cache/offline.
+  3. On timeout or offline failure: strip query params when matching cached recipe HTML; for query-string catalog navigations (such as `share_target` `/?source=share&q=...`), fall back to the path-only cached catalog URL (`/`, `/de/`, `/pt-br/`); otherwise return cached `/offline-shell.html`, which hydrates via `src/client/offline.ts`.
+- **Theme & native app linkage**: Keep `<meta name="theme-color">` synced dynamically in `src/build/templates.ts` and `src/client/dom.ts` (`#faf7f2` light / `#161412` dark). Hide `#play-store-footer-link` automatically via `@media (display-mode: standalone)` in `static/css/style.css` and `src/client/share.ts` (`navigator.getInstalledRelatedApps()`).
 
 ## 3. Search Engine & Social Unfurl Requirements
 

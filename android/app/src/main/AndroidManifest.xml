@@ -56,11 +56,11 @@
                 android:resource="@color/nav_bar_dark" />
 
             <meta-data
-                android:name="android.support.customtabs.trusted.NAVIGATION_BAR_DIVIDER_COLOR"
+                android:name="androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR"
                 android:resource="@color/nav_divider_light" />
 
             <meta-data
-                android:name="android.support.customtabs.trusted.NAVIGATION_BAR_DIVIDER_COLOR_DARK"
+                android:name="androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR_DARK"
                 android:resource="@color/nav_divider_dark" />
 
             <meta-data
@@ -84,12 +84,26 @@
                 android:value="customtabs" />
 
             <meta-data
+                android:name="android.support.customtabs.trusted.LAUNCH_HANDLER_CLIENT_MODE"
+                android:value="navigate-existing" />
+
+            <meta-data
+                android:name="android.support.customtabs.trusted.METADATA_SHARE_TARGET"
+                android:resource="@string/share_target" />
+
+            <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
 
             <!--
@@ -102,15 +116,23 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:host="mowery.dev" />
+                <!-- Empty path matches bare https://mowery.dev (no trailing slash). -->
+                <data
+                    android:path=""
+                    tools:ignore="AppLinkUrlError" />
                 <data android:path="/" />
                 <data android:path="/de" />
-                <data android:path="/pt-br" />
-                <data android:pathPrefix="/recipes" />
-                <data android:pathPrefix="/tags" />
-                <data android:pathPrefix="/search" />
-                <data android:pathPrefix="/privacy" />
                 <data android:pathPrefix="/de/" />
+                <data android:path="/pt-br" />
                 <data android:pathPrefix="/pt-br/" />
+                <data android:path="/recipes" />
+                <data android:pathPrefix="/recipes/" />
+                <data android:path="/tags" />
+                <data android:pathPrefix="/tags/" />
+                <data android:path="/search" />
+                <data android:pathPrefix="/search/" />
+                <data android:path="/privacy" />
+                <data android:pathPrefix="/privacy/" />
             </intent-filter>
         </activity>
 

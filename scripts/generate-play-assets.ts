@@ -1,5 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, normalize, resolve } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, extname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { Resvg, initWasm } from "@resvg/resvg-wasm";
 import { chromium } from "playwright";
 import { buildSite } from "./build.ts";
@@ -125,9 +133,75 @@ function buildLegacyLauncherSvg(size: number, shape: "squircle" | "circle"): str
   </svg>`;
 }
 
-export async function generateAndroidMipmapPngs(projectRoot: string): Promise<void> {
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".webp": "image/webp",
+  ".xml": "application/xml; charset=utf-8",
+};
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function writeFileAtomic(targetPath: string, data: string | Uint8Array): void {
+  const dir = dirname(targetPath);
+  mkdirSync(dir, { recursive: true });
+  const tmpPath = join(
+    dir,
+    `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
   try {
-    await initWasm(readFileSync(join(projectRoot, "node_modules/@resvg/resvg-wasm/index_bg.wasm")));
+    if (typeof data === "string") {
+      writeFileSync(tmpPath, data, "utf8");
+    } else {
+      writeFileSync(tmpPath, data);
+    }
+    renameSync(tmpPath, targetPath);
+  } catch (err) {
+    try {
+      unlinkSync(tmpPath);
+    } catch {
+      // Ignore cleanup failure when preserving original error.
+    }
+    throw err;
+  }
+}
+
+function resolveSafeDistPath(distDir: string, pathname: string): string | null {
+  if (pathname.includes("\0")) {
+    return null;
+  }
+  const normalizedRoot = resolve(distDir);
+  const safeRel = normalize(pathname)
+    .replace(/^[/\\]+/, "")
+    .replace(/^(\.\.(\/|\\|$))+/, "");
+  const candidate = resolve(normalizedRoot, safeRel);
+  const rel = relative(normalizedRoot, candidate);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    return null;
+  }
+  return candidate;
+}
+
+export async function generateAndroidMipmapPngs(projectRoot: string): Promise<void> {
+  const wasmPath = join(projectRoot, "node_modules/@resvg/resvg-wasm/index_bg.wasm");
+  if (!existsSync(wasmPath)) {
+    throw new Error(`Missing resvg WASM binary: ${wasmPath}`);
+  }
+  try {
+    await initWasm(readFileSync(wasmPath));
   } catch (err: unknown) {
     if (!(err instanceof Error && err.message.includes("Already initialized"))) {
       throw err;
@@ -156,8 +230,8 @@ export async function generateAndroidMipmapPngs(projectRoot: string): Promise<vo
     })
       .render()
       .asPng();
-    writeFileSync(join(outDir, "ic_launcher.png"), square);
-    writeFileSync(join(outDir, "ic_launcher_round.png"), round);
+    writeFileAtomic(join(outDir, "ic_launcher.png"), square);
+    writeFileAtomic(join(outDir, "ic_launcher_round.png"), round);
   }
 
   const playIcon = buildPlayIconPng(512);
@@ -172,12 +246,12 @@ export async function generateAndroidMipmapPngs(projectRoot: string): Promise<vo
       "images",
     );
     mkdirSync(imagesDir, { recursive: true });
-    writeFileSync(join(imagesDir, "icon.png"), playIcon);
+    writeFileAtomic(join(imagesDir, "icon.png"), playIcon);
   }
 
   const staticDir = join(projectRoot, "static");
   mkdirSync(staticDir, { recursive: true });
-  writeFileSync(join(staticDir, "favicon.svg"), buildRoundedBadgeSvg(), "utf8");
+  writeFileAtomic(join(staticDir, "favicon.svg"), buildRoundedBadgeSvg());
   const ico16 = new Resvg(buildRoundedBadgeSvg(16), {
     fitTo: { mode: "width", value: 16 },
   })
@@ -188,31 +262,32 @@ export async function generateAndroidMipmapPngs(projectRoot: string): Promise<vo
   })
     .render()
     .asPng();
-  writeFileSync(
+  writeFileAtomic(
     join(staticDir, "favicon.ico"),
     encodePngIco([
       { size: 16, png: ico16 },
       { size: 32, png: ico32 },
     ]),
   );
-  writeFileSync(join(staticDir, "apple-touch-icon.png"), buildPlayIconPng(180));
-  writeFileSync(
+  writeFileAtomic(join(staticDir, "apple-touch-icon.png"), buildPlayIconPng(180));
+  writeFileAtomic(
     join(staticDir, "icon_192.png"),
     new Resvg(buildRoundedBadgeSvg(192), { fitTo: { mode: "width", value: 192 } }).render().asPng(),
   );
-  writeFileSync(
+  writeFileAtomic(
     join(staticDir, "icon_512.png"),
     new Resvg(buildRoundedBadgeSvg(512), { fitTo: { mode: "width", value: 512 } }).render().asPng(),
   );
-  writeFileSync(join(staticDir, "maskable_icon_192.png"), buildMaskableIconPng(192));
-  writeFileSync(join(staticDir, "maskable_icon_512.png"), buildMaskableIconPng(512));
+  writeFileAtomic(join(staticDir, "maskable_icon_192.png"), buildMaskableIconPng(192));
+  writeFileAtomic(join(staticDir, "maskable_icon_512.png"), buildMaskableIconPng(512));
 }
 
 function buildFeatureGraphicHtml(spec: LocaleAssetSpec, baseUrl: string): string {
+  const safeBaseUrl = escapeHtml(baseUrl);
   const chips = spec.featureChips
     .map(
       (label) =>
-        `<span style="display:inline-flex;align-items:center;padding:8px 16px;border-radius:999px;background:#ffffff;border:1.5px solid #dfd3f2;color:#3d1a78;font-size:16px;font-weight:700;">${label}</span>`,
+        `<span style="display:inline-flex;align-items:center;padding:8px 16px;border-radius:999px;background:#ffffff;border:1.5px solid #dfd3f2;color:#3d1a78;font-size:16px;font-weight:700;">${escapeHtml(label)}</span>`,
     )
     .join("");
 
@@ -273,13 +348,13 @@ function buildFeatureGraphicHtml(spec: LocaleAssetSpec, baseUrl: string): string
       <span>mowery.dev</span>
     </div>
     <h1>Recipes</h1>
-    <p>${spec.featureTagline}</p>
+    <p>${escapeHtml(spec.featureTagline)}</p>
     <div class="chips">${chips}</div>
   </div>
   <div class="art">
-    <div class="tile tall"><img src="${baseUrl}/recipes/banana_bread_laura/banana_bread_laura.webp" alt="" /></div>
-    <div class="tile"><img src="${baseUrl}/recipes/spinach_pasta/spinach_pasta.webp" alt="" /></div>
-    <div class="tile"><img src="${baseUrl}/recipes/sues_focaccia/sues_focaccia.webp" alt="" /></div>
+    <div class="tile tall"><img src="${safeBaseUrl}/recipes/banana_bread_laura/banana_bread_laura.webp" alt="" /></div>
+    <div class="tile"><img src="${safeBaseUrl}/recipes/spinach_pasta/spinach_pasta.webp" alt="" /></div>
+    <div class="tile"><img src="${safeBaseUrl}/recipes/sues_focaccia/sues_focaccia.webp" alt="" /></div>
   </div>
 </body>
 </html>`;
@@ -287,23 +362,35 @@ function buildFeatureGraphicHtml(spec: LocaleAssetSpec, baseUrl: string): string
 
 export async function generatePlayAssets(projectRoot: string): Promise<void> {
   await buildSite(projectRoot);
+  const wasmPath = join(projectRoot, "node_modules/@resvg/resvg-wasm/index_bg.wasm");
+  if (!existsSync(wasmPath)) {
+    throw new Error(`Missing resvg WASM binary: ${wasmPath}`);
+  }
   try {
-    await initWasm(readFileSync(join(projectRoot, "node_modules/@resvg/resvg-wasm/index_bg.wasm")));
+    await initWasm(readFileSync(wasmPath));
   } catch (err: unknown) {
     if (!(err instanceof Error && err.message.includes("Already initialized"))) {
       throw err;
     }
   }
   const distDir = join(projectRoot, "dist");
+  if (!existsSync(distDir) || !statSync(distDir).isDirectory()) {
+    throw new Error(`Built dist directory not found: ${distDir}`);
+  }
 
   const server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch(req) {
-      const url = new URL(req.url);
-      const decoded = decodeURIComponent(url.pathname);
-      const safeRel = normalize(decoded).replace(/^(\.\.(\/|\\|$))+/, "");
-      let candidate = join(distDir, safeRel);
-      if (!candidate.startsWith(distDir)) {
+      let decoded: string;
+      try {
+        const url = new URL(req.url);
+        decoded = decodeURIComponent(url.pathname);
+      } catch {
+        return new Response("Bad Request", { status: 400 });
+      }
+      let candidate = resolveSafeDistPath(distDir, decoded);
+      if (candidate === null) {
         return new Response("Forbidden", { status: 403 });
       }
       if (existsSync(candidate) && statSync(candidate).isDirectory()) {
@@ -314,7 +401,11 @@ export async function generatePlayAssets(projectRoot: string): Promise<void> {
       if (!existsSync(candidate) || statSync(candidate).isDirectory()) {
         return new Response("Not Found", { status: 404 });
       }
-      return new Response(Bun.file(candidate));
+      const ext = extname(candidate).toLowerCase();
+      const contentType = CONTENT_TYPES[ext] ?? "application/octet-stream";
+      return new Response(Bun.file(candidate), {
+        headers: { "Content-Type": contentType },
+      });
     },
   });
 
@@ -339,7 +430,7 @@ export async function generatePlayAssets(projectRoot: string): Promise<void> {
       mkdirSync(phoneDir, { recursive: true });
       mkdirSync(tabletDir, { recursive: true });
 
-      writeFileSync(join(imagesDir, "icon.png"), iconPng);
+      writeFileAtomic(join(imagesDir, "icon.png"), iconPng);
 
       // 1. 1024x500 feature graphic
       const fgContext = await browser.newContext({

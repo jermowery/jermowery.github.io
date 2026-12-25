@@ -12,6 +12,7 @@
       "node_modules/**",
       ".cache/**",
       "android/.gradle/**",
+      "android/.kotlin/**",
       "android/**/build/**",
       "android/fastlane/**"
     ]

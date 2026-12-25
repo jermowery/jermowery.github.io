@@ -1,7 +1,11 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadAllRecipes, splitMarkdownFrontmatter } from "../src/build/content-loader.ts";
+import { sanitizeRecipeUrl } from "../src/build/markdown.ts";
 import { LOCALES } from "../src/shared/types.ts";
+
+const UNSAFE_HTML_RE =
+  /<\s*(?:script|iframe|object|embed|applet|form|svg|math|base|meta|link)\b|\bon[a-z]+\s*=/iu;
 
 export function validateRepositoryContent(
   projectRoot: string = resolve(import.meta.dir, ".."),
@@ -38,11 +42,11 @@ export function validateRepositoryContent(
     }
   }
 
-  // 2. Check every recipe folder for valid frontmatter, zero Hugo shortcodes, and valid local image paths
+  // 2. Check every recipe folder for valid frontmatter, zero Hugo shortcodes, safe HTML/URLs, and valid local image paths
   const folderCount = readdirSync(recipesRoot, { withFileTypes: true }).filter((entry) =>
     entry.isDirectory(),
   ).length;
-  const groups = loadAllRecipes(recipesRoot);
+  const groups = loadAllRecipes(recipesRoot, join(projectRoot, ".cache", "images"));
   if (groups.length === 0) {
     errors.push("Expected at least 1 recipe folder in content/recipes, found 0.");
   } else if (groups.length !== folderCount) {
@@ -65,7 +69,17 @@ export function validateRepositoryContent(
         errors.push(`Unconverted Hugo shortcode found in content/recipes/${group.slug}/${mdFile}.`);
       }
 
-      const { rawYaml } = splitMarkdownFrontmatter(raw);
+      const { rawYaml, body } = splitMarkdownFrontmatter(raw);
+      if (body.trim() === "") {
+        errors.push(`Empty recipe body in content/recipes/${group.slug}/${mdFile}.`);
+      }
+
+      if (UNSAFE_HTML_RE.test(body)) {
+        errors.push(
+          `Unsafe raw HTML or inline event handler found in content/recipes/${group.slug}/${mdFile}.`,
+        );
+      }
+
       if (rawYaml.trim() !== "") {
         try {
           Bun.YAML.parse(rawYaml);
@@ -80,13 +94,37 @@ export function validateRepositoryContent(
       const imgRegex = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
       for (const match of raw.matchAll(imgRegex)) {
         const ref = match[1];
-        if (ref === undefined || /^https?:\/\//i.test(ref) || ref.startsWith("/")) {
+        if (ref === undefined) {
           continue;
         }
-        const cleanRef = ref.replace(/^\.\//, "");
+        const safe = sanitizeRecipeUrl(ref, "image");
+        if (safe === "") {
+          errors.push(
+            `Unsafe or invalid image URL "${ref}" in content/recipes/${group.slug}/${mdFile}.`,
+          );
+          continue;
+        }
+        if (/^https?:\/\//i.test(safe) || safe.startsWith("/")) {
+          continue;
+        }
+        const cleanRef = safe.replace(/^\.\//, "");
         if (!existsSync(join(group.folderPath, cleanRef))) {
           errors.push(
             `Broken local image link "${ref}" in content/recipes/${group.slug}/${mdFile}.`,
+          );
+        }
+      }
+
+      // Check markdown links [...](...) (skipping image embeds already checked above)
+      const linkRegex = /(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+      for (const match of body.matchAll(linkRegex)) {
+        const href = match[1];
+        if (href === undefined) {
+          continue;
+        }
+        if (sanitizeRecipeUrl(href, "link") === "") {
+          errors.push(
+            `Unsafe or invalid link URL "${href}" in content/recipes/${group.slug}/${mdFile}.`,
           );
         }
       }
@@ -96,6 +134,42 @@ export function validateRepositoryContent(
       const r = group.byLocale[loc];
       if (r.frontmatter.title.trim() === "") {
         errors.push(`Empty title for ${group.slug} (${loc}).`);
+      }
+      if (r.frontmatter.featuredImage !== undefined) {
+        const safeFeatured = sanitizeRecipeUrl(r.frontmatter.featuredImage, "image");
+        if (safeFeatured === "") {
+          errors.push(
+            `Unsafe featured_image "${r.frontmatter.featuredImage}" in ${group.slug} (${loc}).`,
+          );
+        } else if (!/^https?:\/\//i.test(safeFeatured) && !safeFeatured.startsWith("/")) {
+          const cleanRef = safeFeatured.replace(/^\.\//, "");
+          if (!existsSync(join(group.folderPath, cleanRef))) {
+            errors.push(
+              `Broken featured_image "${r.frontmatter.featuredImage}" in ${group.slug} (${loc}).`,
+            );
+          }
+        }
+      }
+      for (const imgEntry of r.frontmatter.images) {
+        const safeImg = sanitizeRecipeUrl(imgEntry, "image");
+        if (safeImg === "") {
+          errors.push(`Unsafe frontmatter image "${imgEntry}" in ${group.slug} (${loc}).`);
+        } else if (!/^https?:\/\//i.test(safeImg) && !safeImg.startsWith("/")) {
+          const cleanRef = safeImg.replace(/^\.\//, "");
+          if (!existsSync(join(group.folderPath, cleanRef))) {
+            errors.push(`Broken frontmatter image "${imgEntry}" in ${group.slug} (${loc}).`);
+          }
+        }
+      }
+      if (r.fileExistsOnDisk && r.schemaIngredients.length === 0) {
+        errors.push(
+          `Recipe ${group.slug} (${loc}) has no structured ingredient items (schemaIngredients is empty).`,
+        );
+      }
+      if (r.fileExistsOnDisk && r.schemaInstructions.length === 0) {
+        errors.push(
+          `Recipe ${group.slug} (${loc}) has no instruction items (schemaInstructions is empty).`,
+        );
       }
     }
   }
@@ -141,7 +215,7 @@ export function validateRepositoryContent(
     }
   }
 
-  // 4. If dist/ exists, audit all generated HTML files for baseline HTML accessibility invariants
+  // 4. If dist/ exists, audit all generated HTML files for baseline HTML accessibility & security invariants
   const distDir = join(projectRoot, "dist");
   if (existsSync(distDir)) {
     const walkHtml = (dir: string): string[] => {
@@ -171,6 +245,12 @@ export function validateRepositoryContent(
         errors.push(
           `Generated HTML ${rel} contains disallowed analytics tracker references (zero-tracking invariant).`,
         );
+      }
+      if (/\b(?:href|src)\s*=\s*["']\s*(?:javascript|vbscript):/i.test(html)) {
+        errors.push(`Generated HTML ${rel} contains disallowed javascript:/vbscript: URL.`);
+      }
+      if (/<\s*(?:iframe|object|embed)\b/i.test(html)) {
+        errors.push(`Generated HTML ${rel} contains disallowed embedded frame/object tag.`);
       }
       if (
         !html.includes('class="skip-link"') ||

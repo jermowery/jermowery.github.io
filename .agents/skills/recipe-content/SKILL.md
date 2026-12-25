@@ -48,13 +48,14 @@ Auto-generated translations include:
 ```yaml
 translation_status: "auto"   # "human" | "auto" | "fallback"
 translated_from: "en"        # "en" | "de" | "pt-BR"
-source_body_hash: "<sha256>" # SHA-256 of source locale's trimmed Markdown body
-ai_body_hash: "<sha256>"     # SHA-256 of this file's AI-generated trimmed Markdown body
+source_body_hash: "<v2:sha256>" # v2 frontmatter-aware hash (legacy raw 64-char hex body hash also accepted)
+ai_body_hash: "<v2:sha256>"     # v2 hash of AI title + description + trimmed body (legacy body hash accepted)
 ```
 
-**Critical Rule**: Before modifying or re-translating any locale file:
-1. Compute `sha256(currentBody.trim())`.
-2. If `translation_status === "human"`, `ai_body_hash` is absent, or `sha256(currentBody.trim()) !== ai_body_hash`, a human wrote or edited the file. Set `translation_status: "human"`, strip `ai_body_hash`, and **never overwrite the body**.
+**Critical Rule**: Before modifying or re-translating any locale file in `src/sync/translate.ts` (re-exported by `scripts/sync-content.ts`):
+1. Check `matchesRecipeContentHash(ai_body_hash, title, description, body)`.
+2. If `translation_status === "human"`, `ai_body_hash` is absent, or the hash does not match, a human wrote or edited the file. Set `translation_status: "human"`, strip provenance hashes, and **never overwrite the body**.
+3. `src/sync/yaml.ts` never overwrites disk files on lossy YAML salvage; `src/sync/media.ts` enforces SSRF checks (HTTPS, allowlist, private IP/DNS blocking, manual redirects, byte cap, timeout, magic bytes) and collision-safe WebP renaming; `src/sync/issue.ts` sanitizes raw HTML/dangerous URLs and strips broken Markdown/HTML attachment links.
 
 ## 4. CI Issue Ingestion & Dynamic Counts
 

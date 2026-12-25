@@ -11,8 +11,8 @@ images:
 featured_image: "https://static01.nyt.com/images/2020/10/30/dining/30tanisrex1-stew/merlin_179039508_8384549d-9354-48f6-88ad-3f0139cf2820-articleLarge.jpg"
 translation_status: "auto"
 translated_from: "en"
-source_body_hash: "2378b6fbbf15f06af076f58fe8b06e93491e2b8dc71510009d27338ef64ee018"
-ai_body_hash: "f54e8c7e50ee14791ba4b9197c36b8fd6275b8c7e3477881a00e6e0df4047ae8"
+source_body_hash: "dece33898596d62cd0b85ddbae96bb2a6288165cc1636912cf1956cae9282637"
+ai_body_hash: "53213252593d8567cca1deaed330cc2b6c5b4cbbbc19806dbc69488085b3f44e"
 ---
 
 [Original](https://cooking.nytimes.com/recipes/1021588-smoky-lentil-stew-with-leeks-and-potatoes)
@@ -73,4 +73,4 @@ Hinweis: Die Linsen und der Lauch werden zunächst in zwei separaten Töpfen zub
 
 # Bilder
 
-![Linseneintopf](https://static01.nyt.com/images/2020/10/30/dining/30tanisrex1-stew/merlin_179039508_8384549d-9354-48f6-88ad-3f0139cf2820-articleLarge.webp)
+![Linseneintopf](https://static01.nyt.com/images/2020/10/30/dining/30tanisrex1-stew/merlin_179039508_8384549d-9354-48f6-88ad-3f0139cf2820-articleLarge.jpg)

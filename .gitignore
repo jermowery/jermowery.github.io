@@ -3,10 +3,13 @@ dist/
 .cache/
 *.log
 .DS_Store
+__pycache__/
+*.pyc
 
 # Android & Play Store signing (never commit secrets or build outputs)
 .gradle/
 android/.gradle/
+android/.kotlin/
 android/build/
 android/app/build/
 android/local.properties

@@ -17,7 +17,7 @@ You do not need to install anything on your computer to share a recipe. Pick whi
 
 1. Open the **[Submit a New Recipe form](https://github.com/jermowery/jermowery.github.io/issues/new?template=add-recipe.yml)**.
 2. Fill in the recipe title, your name, the ingredients, and the steps.
-3. Have a photo? Drag and drop (or paste) it straight into the **Notes & Photos** box.
+3. Have a photo? Drag and drop (or paste) up to 10 photos (JPEG, PNG, GIF, or WebP, max 10 MB each) straight into the **Notes & Photos** box. Fractional servings (`4.5`, `1 1/2`), subheadings, and `:` bullets/steps are supported.
 4. Click **Submit new issue**.
 
 GitHub formats your recipe, optimizes any photos, translates it into the other languages, and publishes it to [mowery.dev](https://mowery.dev) in about two minutes. When it finishes, it replies on your submission with the live link.
@@ -76,9 +76,9 @@ tags:
 Requires [Bun](https://bun.sh/) `1.4.3`, plus `cwebp` (`webp`) and `ffmpeg` on your `PATH` for image conversion and OpenGraph social cards.
 
 ```bash
-# Install dependencies (and headless Chromium once for browser accessibility tests)
+# Install dependencies (and headless Chromium + Firefox once for browser accessibility tests)
 bun install
-bunx playwright install chromium
+bunx playwright install chromium firefox
 
 # Build and start local preview server at http://localhost:4321/
 bun run dev

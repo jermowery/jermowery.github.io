@@ -47,6 +47,35 @@ export interface BuildStats {
   readonly elapsedMs: number;
 }
 
+export const SW_WARM_URLS: readonly string[] = [
+  "/recipes-offline.en.json",
+  "/recipes-offline.de.json",
+  "/recipes-offline.pt-br.json",
+];
+
+export function computePrecacheUrls(assets: AssetManifestPaths): readonly string[] {
+  return [
+    "/",
+    "/de/",
+    "/pt-br/",
+    "/privacy/",
+    "/de/privacy/",
+    "/pt-br/privacy/",
+    "/offline-shell.html",
+    "/404.html",
+    assets.cssPath,
+    assets.jsPath,
+    "/manifest.webmanifest",
+    "/de/manifest.webmanifest",
+    "/pt-br/manifest.webmanifest",
+    "/favicon.ico",
+    "/favicon.svg",
+    "/apple-touch-icon.png",
+    "/icon_192.png",
+    "/maskable_icon_192.png",
+  ];
+}
+
 function writePageFile(distDir: string, urlPath: string, html: string): void {
   const cleanRel = urlPath.replace(/^\/+/, "");
   const outFile =
@@ -57,15 +86,26 @@ function writePageFile(distDir: string, urlPath: string, html: string): void {
   writeFileSync(outFile, html, "utf8");
 }
 
+function computeFileHash(filePath: string): string {
+  const stat = statSync(filePath);
+  const hasher = new Bun.CryptoHasher("sha256");
+  hasher.update(`${filePath}:${stat.size}:${Math.floor(stat.mtimeMs)}`);
+  return hasher.digest("hex").slice(0, 12);
+}
+
 function generateHomeOgImage(projectRoot: string, cacheDir: string, distDir: string): void {
   const heroSrc = join(projectRoot, "static", "images", "hero-recipes.webp");
+  if (!existsSync(heroSrc)) {
+    return;
+  }
   const outOg = join(distDir, "og", "home.jpg");
-  const cachedHome = join(cacheDir, "home-hero-1200x630.jpg");
+  const heroHash = computeFileHash(heroSrc);
+  const cachedHome = join(cacheDir, `home-hero-1200x630-${heroHash}.jpg`);
   mkdirSync(dirname(outOg), { recursive: true });
   mkdirSync(cacheDir, { recursive: true });
 
-  if (!existsSync(cachedHome) && existsSync(heroSrc)) {
-    Bun.spawnSync([
+  if (!existsSync(cachedHome) || statSync(cachedHome).size === 0) {
+    const proc = Bun.spawnSync([
       "ffmpeg",
       "-y",
       "-loglevel",
@@ -80,10 +120,14 @@ function generateHomeOgImage(projectRoot: string, cacheDir: string, distDir: str
       "6",
       cachedHome,
     ]);
+    if (proc.exitCode !== 0 || !existsSync(cachedHome) || statSync(cachedHome).size === 0) {
+      if (existsSync(cachedHome)) {
+        rmSync(cachedHome, { force: true });
+      }
+      return;
+    }
   }
-  if (existsSync(cachedHome)) {
-    copyFileSync(cachedHome, outOg);
-  }
+  copyFileSync(cachedHome, outOg);
 }
 
 const PLAY_METADATA_LOCALE_MAP: Readonly<Record<Locale, string>> = {
@@ -127,9 +171,11 @@ function generatePwaInstallScreenshots(projectRoot: string, distDir: string): vo
 
       if (
         existsSync(srcPath) &&
-        (!existsSync(cachedPath) || statSync(cachedPath).mtimeMs < statSync(srcPath).mtimeMs)
+        (!existsSync(cachedPath) ||
+          statSync(cachedPath).size === 0 ||
+          statSync(cachedPath).mtimeMs < statSync(srcPath).mtimeMs)
       ) {
-        Bun.spawnSync([
+        const proc = Bun.spawnSync([
           "ffmpeg",
           "-y",
           "-loglevel",
@@ -142,8 +188,14 @@ function generatePwaInstallScreenshots(projectRoot: string, distDir: string): vo
           "78",
           cachedPath,
         ]);
+        if (proc.exitCode !== 0 || !existsSync(cachedPath) || statSync(cachedPath).size === 0) {
+          if (existsSync(cachedPath)) {
+            rmSync(cachedPath, { force: true });
+          }
+          continue;
+        }
       }
-      if (existsSync(cachedPath)) {
+      if (existsSync(cachedPath) && statSync(cachedPath).size > 0) {
         copyFileSync(cachedPath, distPath);
       }
     }
@@ -158,6 +210,7 @@ export async function buildSite(
   const staticRoot = join(projectRoot, "static");
   const distDir = join(projectRoot, "dist");
   const cacheDir = join(projectRoot, ".cache", "og");
+  const imageCacheDir = join(projectRoot, ".cache", "images");
 
   rmSync(distDir, { recursive: true, force: true });
   mkdirSync(distDir, { recursive: true });
@@ -198,7 +251,7 @@ export async function buildSite(
   };
 
   // 3. Load and parse all recipe groups across en, de, pt-BR (generates cached 600w thumbnails & 24px LQIPs)
-  const groups = loadAllRecipes(recipesRoot);
+  const groups = loadAllRecipes(recipesRoot, imageCacheDir);
 
   // 4. Copy co-located recipe images + generated 600w `-thumb.webp` variants to dist/recipes/<slug>/
   for (const group of groups) {
@@ -221,8 +274,10 @@ export async function buildSite(
     }
   }
 
-  // 4. Generate home OG card + per-recipe 1200x630 OG preview cards
+  // 5. Generate home OG card + per-recipe 1200x630 OG preview cards
+  //    Memoize locale-independent photo OG images so we don't copy the same JPEG 3 times per recipe.
   generateHomeOgImage(projectRoot, cacheDir, distDir);
+  const generatedPhotoOgBySrc = new Map<string, string>();
 
   let htmlPagesWritten = 0;
   const offlineEntries: OfflineRecipeEntry[] = [];
@@ -230,18 +285,34 @@ export async function buildSite(
   for (const group of groups) {
     for (const locale of LOCALES) {
       const recipe = group.byLocale[locale];
-      const ogImagePath = await generateSocialPreviewImage({
-        projectRoot,
-        cacheDir,
-        distDir,
-        recipe,
-      });
+      const photoKey =
+        recipe.localHeroImagePath !== undefined && existsSync(recipe.localHeroImagePath)
+          ? `${recipe.slug}:${recipe.localHeroImagePath}`
+          : undefined;
+      let ogImagePath: string;
+      const memoizedOg = photoKey !== undefined ? generatedPhotoOgBySrc.get(photoKey) : undefined;
+      if (memoizedOg !== undefined) {
+        ogImagePath = memoizedOg;
+      } else {
+        ogImagePath = await generateSocialPreviewImage({
+          projectRoot,
+          cacheDir,
+          distDir,
+          recipe,
+        });
+        if (photoKey !== undefined && ogImagePath === `/og/${recipe.slug}.jpg`) {
+          generatedPhotoOgBySrc.set(photoKey, ogImagePath);
+        }
+      }
 
+      // Compute column split once and reuse for both HTML output and offline bundle
+      const preSplitBodyHtml = splitRecipeHtmlColumns(recipe.htmlBody);
       const detailHtml = renderRecipeDetailPage({
         group,
         locale,
         ogImagePath,
         assets,
+        preSplitBodyHtml,
       });
       writePageFile(distDir, recipe.url, detailHtml);
       htmlPagesWritten += 1;
@@ -263,14 +334,14 @@ export async function buildSite(
         ...(recipe.frontmatter.translatedFrom !== undefined
           ? { translatedFrom: recipe.frontmatter.translatedFrom }
           : {}),
-        htmlBody: splitRecipeHtmlColumns(recipe.htmlBody),
+        htmlBody: preSplitBodyHtml,
         searchText: recipe.searchText,
         editUrl: recipe.editUrl,
       });
     }
   }
 
-  // 5. Render Home, /recipes/ legacy index alias, /search/ alias, and Tag pages per locale
+  // 6. Render Home, /recipes/ legacy index alias, /search/ alias, and Tag pages per locale
   for (const locale of LOCALES) {
     const localeRecipes = groups.map((g) => g.byLocale[locale]);
 
@@ -338,10 +409,9 @@ export async function buildSite(
     }
   }
 
-  // 6. Write localized /privacy/ pages, localized Web App Manifests, Richer Install UI screenshots,
-  //    /offline-shell.html, /404.html, /sitemap.xml, /feed.xml, /robots.txt
+  // 7. Write localized /privacy/ pages, localized Web App Manifests (into distDir ONLY — never mutate tracked static/),
+  //    Richer Install UI screenshots, /offline-shell.html, /404.html, /sitemap.xml, /feed.xml, /robots.txt
   generatePwaInstallScreenshots(projectRoot, distDir);
-  writeFileSync(join(staticRoot, "manifest.webmanifest"), renderWebManifest("en"), "utf8");
   for (const locale of LOCALES) {
     writePageFile(distDir, privacyUrl(locale), renderPrivacyPage({ locale, assets }));
     writePageFile(distDir, manifestUrl(locale), renderWebManifest(locale));
@@ -355,13 +425,33 @@ export async function buildSite(
   writeFileSync(join(distDir, "feed.xml"), renderRssFeedXml(groups), "utf8");
   writeFileSync(join(distDir, "robots.txt"), renderRobotsTxt(), "utf8");
 
-  // 7. Compute deterministic buildHash and emit per-locale + full `/recipes-offline.json` bundles
+  // 8. Compute deterministic content-based buildHash over full recipe payloads & client assets
   const hasher = new Bun.CryptoHasher("sha256");
   for (const entry of offlineEntries) {
-    hasher.update(`${entry.locale}:${entry.slug}:${entry.title}:${entry.htmlBody.length};`);
+    hasher.update(
+      JSON.stringify([
+        entry.locale,
+        entry.slug,
+        entry.title,
+        entry.author ?? "",
+        entry.date ?? "",
+        entry.description,
+        entry.servings ?? "",
+        entry.tags,
+        entry.heroImage ?? "",
+        entry.translationStatus,
+        entry.htmlBody,
+        entry.editUrl,
+      ]),
+    );
+    hasher.update("\n");
   }
   hasher.update(rawJsText);
   hasher.update(rawCssText);
+  const swSourcePath = join(projectRoot, "src", "sw", "sw.ts");
+  if (existsSync(swSourcePath)) {
+    hasher.update(await Bun.file(swSourcePath).text());
+  }
   const buildHash = hasher.digest("hex").slice(0, 12);
 
   const generatedAt = new Date().toISOString();
@@ -385,35 +475,8 @@ export async function buildSite(
     );
   }
 
-  // 8. Compile strict TypeScript Service Worker (`src/sw/sw.ts` -> `dist/sw.js`)
-  const precacheUrls: readonly string[] = [
-    "/",
-    "/de/",
-    "/pt-br/",
-    "/privacy/",
-    "/de/privacy/",
-    "/pt-br/privacy/",
-    "/offline-shell.html",
-    "/404.html",
-    assets.cssPath,
-    assets.jsPath,
-    "/manifest.webmanifest",
-    "/de/manifest.webmanifest",
-    "/pt-br/manifest.webmanifest",
-    "/favicon.ico",
-    "/favicon.svg",
-    "/apple-touch-icon.png",
-    "/icon_192.png",
-    "/maskable_icon_192.png",
-  ];
-
-  const warmUrls: readonly string[] = [
-    "/recipes-offline.en.json",
-    "/recipes-offline.de.json",
-    "/recipes-offline.pt-br.json",
-    "/recipes-offline.json",
-  ];
-
+  // 9. Compile strict TypeScript Service Worker (`src/sw/sw.ts` -> `dist/sw.js`)
+  const precacheUrls = computePrecacheUrls(assets);
   const swBuild = await Bun.build({
     entrypoints: [join(projectRoot, "src", "sw", "sw.ts")],
     outdir: distDir,
@@ -423,7 +486,7 @@ export async function buildSite(
     define: {
       __SW_CACHE_NAME__: JSON.stringify(`mowery-recipes-${buildHash}`),
       __SW_PRECACHE_URLS__: JSON.stringify(precacheUrls),
-      __SW_WARM_URLS__: JSON.stringify(warmUrls),
+      __SW_WARM_URLS__: JSON.stringify(SW_WARM_URLS),
     },
   });
   if (!swBuild.success) {

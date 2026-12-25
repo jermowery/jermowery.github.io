@@ -16,12 +16,25 @@ import { buildSite } from "../scripts/build.ts";
 import { validateRepositoryContent } from "../scripts/check-recipes.ts";
 import {
   type FetchLike,
+  MAX_RECIPE_SLUG_LENGTH,
   type TranslationRequest,
+  buildFfmpegArgs,
+  detectImageFormatFromBytes,
+  downloadValidatedImage,
+  formatIngredientsMarkdown,
+  formatInstructionsMarkdown,
   hashMarkdownBody,
+  hashRecipeContent,
   healRecipesDirectory,
   ingestRecipeIssue,
+  isPrivateOrReservedIp,
+  matchesRecipeContentHash,
   parseAndHealRecipeMarkdown,
+  parseServingsInput,
+  sanitizeMarkdownHtmlAndUrls,
+  slugifyRecipeTitle,
   translateRecipes,
+  validateImageDownloadUrl,
 } from "../scripts/sync-content.ts";
 import { loadAllRecipes } from "../src/build/content-loader.ts";
 
@@ -178,7 +191,7 @@ describe("ingestRecipeIssue", () => {
         url,
         authHeader: headers.get("authorization"),
       });
-      expect(init?.redirect).toBe("follow");
+      expect(init?.redirect).toBe("manual");
       return new Response(TINY_PNG_BYTES, {
         status: 200,
         headers: { "content-type": "image/png" },
@@ -465,8 +478,12 @@ describe("translateRecipes & ai_body_hash human-override invariant", () => {
     expect(ptAfter.frontmatter["title"]).toBe("Sopa de Tomate (v2)");
     expect(ptAfter.frontmatter["translation_status"]).toBe("auto");
     expect(ptAfter.frontmatter["translated_from"]).toBe("en");
-    expect(ptAfter.frontmatter["source_body_hash"]).toBe(hashMarkdownBody(enAfter.body));
-    expect(ptAfter.frontmatter["ai_body_hash"]).toBe(hashMarkdownBody(ptAfter.body));
+    expect(ptAfter.frontmatter["source_body_hash"]).toBe(
+      hashRecipeContent("Tomato Soup", "Simple roasted tomato soup.", enAfter.body),
+    );
+    expect(ptAfter.frontmatter["ai_body_hash"]).toBe(
+      hashRecipeContent("Sopa de Tomate (v2)", "Sopa atualizada com mais alho.", ptAfter.body),
+    );
     expect(ptAfter.body).toContain("- 4 dentes de alho");
   });
 
@@ -790,4 +807,393 @@ describe("end-to-end GitHub Issue pipeline against full build, static checks, an
       server.stop(true);
     }
   }, 35_000);
+});
+
+describe("SSRF, media hardening, sanitization, YAML healing, and hash compatibility", () => {
+  test("blocks non-HTTPS, credentialed, private/metadata IPs, raw IPs, disallowed hosts, and DNS-to-private URLs", async () => {
+    expect(isPrivateOrReservedIp("127.0.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("10.0.0.5")).toBe(true);
+    expect(isPrivateOrReservedIp("172.16.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("192.168.1.10")).toBe(true);
+    expect(isPrivateOrReservedIp("169.254.169.254")).toBe(true);
+    expect(isPrivateOrReservedIp("100.64.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("::1")).toBe(true);
+    expect(isPrivateOrReservedIp("fe80::1")).toBe(true);
+    expect(isPrivateOrReservedIp("fc00::1")).toBe(true);
+    expect(isPrivateOrReservedIp("::ffff:169.254.169.254")).toBe(true);
+    expect(isPrivateOrReservedIp("140.82.121.4")).toBe(false);
+
+    await expect(
+      validateImageDownloadUrl("http://github.com/user-attachments/assets/abc"),
+    ).rejects.toThrow(/non-HTTPS/i);
+    await expect(
+      validateImageDownloadUrl("https://user:pass@github.com/user-attachments/assets/abc"),
+    ).rejects.toThrow(/credential/i);
+    await expect(
+      validateImageDownloadUrl("https://169.254.169.254/latest/meta-data/"),
+    ).rejects.toThrow(/private|reserved/i);
+    await expect(validateImageDownloadUrl("https://localhost/secret.png")).rejects.toThrow(
+      /localhost|internal/i,
+    );
+    await expect(validateImageDownloadUrl("https://evil.example/photo.png")).rejects.toThrow(
+      /disallowed/i,
+    );
+    await expect(validateImageDownloadUrl("https://140.82.121.4/photo.png")).rejects.toThrow(
+      /IP literal/i,
+    );
+    await expect(
+      validateImageDownloadUrl("https://github.com/user-attachments/assets/abc", {
+        lookupImpl: async () => [{ address: "127.0.0.1", family: 4 }],
+      }),
+    ).rejects.toThrow(/private|reserved/i);
+
+    const valid = await validateImageDownloadUrl(
+      "https://github.com/user-attachments/assets/11111111-2222-3333-4444-555555555555",
+      {
+        lookupImpl: async () => [{ address: "140.82.121.4", family: 4 }],
+      },
+    );
+    expect(valid.hostname).toBe("github.com");
+  });
+
+  test("blocks bad redirects, follows allowed S3/githubusercontent redirects, enforces byte cap, and checks magic bytes", async () => {
+    // 1. Redirect to metadata IP is blocked
+    await expect(
+      downloadValidatedImage("https://github.com/user-attachments/assets/bad-meta", {
+        fetchImpl: async () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "http://169.254.169.254/latest/meta-data/" },
+          }),
+      }),
+    ).rejects.toThrow(/non-HTTPS|private|metadata/i);
+
+    // 2. Redirect to arbitrary host is blocked
+    await expect(
+      downloadValidatedImage("https://github.com/user-attachments/assets/bad-host", {
+        fetchImpl: async () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "https://attacker.example/evil.png" },
+          }),
+      }),
+    ).rejects.toThrow(/disallowed/i);
+
+    // 3. Redirect to private-user-images.githubusercontent.com succeeds with zero Authorization header
+    const seenUrls: string[] = [];
+    const okDownload = await downloadValidatedImage(
+      "https://github.com/user-attachments/assets/ok-redirect",
+      {
+        fetchImpl: async (input, init) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          seenUrls.push(url);
+          expect(new Headers(init?.headers).get("authorization")).toBeNull();
+          expect(init?.redirect).toBe("manual");
+          if (seenUrls.length === 1) {
+            return new Response(null, {
+              status: 302,
+              headers: {
+                location:
+                  "https://private-user-images.githubusercontent.com/1234/photo.png?token=sig",
+              },
+            });
+          }
+          return new Response(TINY_PNG_BYTES, {
+            status: 200,
+            headers: { "content-type": "image/png" },
+          });
+        },
+      },
+    );
+    expect(seenUrls).toHaveLength(2);
+    expect(okDownload.ext).toBe(".png");
+    expect(okDownload.format).toBe("png");
+
+    // 4. Streaming byte cap enforced even without content-length
+    await expect(
+      downloadValidatedImage("https://github.com/user-attachments/assets/too-big", {
+        maxBytes: 20,
+        fetchImpl: async () =>
+          new Response(new Uint8Array(100), {
+            status: 200,
+          }),
+      }),
+    ).rejects.toThrow(/maximum allowed size/i);
+
+    // 5. Magic-byte validation rejects HTML/SVG disguised as PNG
+    expect(
+      detectImageFormatFromBytes(new TextEncoder().encode("<html>not image</html>")),
+    ).toBeUndefined();
+    expect(
+      detectImageFormatFromBytes(new TextEncoder().encode("<svg onload=alert(1)></svg>")),
+    ).toBeUndefined();
+    expect(detectImageFormatFromBytes(TINY_PNG_BYTES)?.ext).toBe(".png");
+    await expect(
+      downloadValidatedImage("https://github.com/user-attachments/assets/fake-png", {
+        fetchImpl: async () =>
+          new Response(new TextEncoder().encode("<html>spoof</html>"), {
+            status: 200,
+            headers: { "content-type": "image/png" },
+          }),
+      }),
+    ).rejects.toThrow(/magic-byte/i);
+  });
+
+  test("enforces max image count per recipe, strips broken markdown attachment refs, and uses safe ffmpeg args", async () => {
+    const ffmpegArgs = buildFfmpegArgs("/tmp/in.gif", "/tmp/out.webp", 1200, 80);
+    expect(ffmpegArgs).toContain("-protocol_whitelist");
+    const protoIdx = ffmpegArgs.indexOf("-protocol_whitelist");
+    expect(ffmpegArgs[protoIdx + 1]).toBe("file");
+    expect(ffmpegArgs).toContain("-nostdin");
+
+    const recipesRoot = createTempDir("mowery-media-limits-");
+    let fetchCalls = 0;
+    const issueBody = [
+      "### Recipe Title",
+      "Photo Cap Test",
+      "### Ingredients",
+      "- 1 egg",
+      "### Instructions",
+      "1. Cook egg.",
+      "### Notes & Photos",
+      "![Photo 1](https://github.com/user-attachments/assets/1111)",
+      "![Photo 2](https://github.com/user-attachments/assets/2222)",
+      "![Photo 3](https://github.com/user-attachments/assets/3333)",
+      "![Broken](https://github.com/user-attachments/assets/404-broken)",
+    ].join("\n");
+
+    const res = await ingestRecipeIssue({
+      recipesRoot,
+      issueBody,
+      date: "2026-12-25",
+      maxImages: 2,
+      fetchImpl: async (input) => {
+        fetchCalls += 1;
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("404-broken")) {
+          return new Response("Not Found", { status: 404 });
+        }
+        return new Response(TINY_PNG_BYTES, { status: 200 });
+      },
+    });
+    expect(res.images).toHaveLength(2);
+    expect(fetchCalls).toBe(2);
+    const saved = readFileSync(res.filePath, "utf8");
+    expect(saved).not.toContain("user-attachments/assets/3333");
+    expect(saved).not.toContain("user-attachments/assets/404-broken");
+  });
+
+  test("sanitizes raw HTML and dangerous URLs in both issue submissions and Gemini translations", async () => {
+    const cleaned = sanitizeMarkdownHtmlAndUrls(
+      [
+        "Safe intro <script>alert(1)</script>!",
+        '<iframe src="https://evil.example"></iframe>',
+        "[click me](javascript:alert(1))",
+        "[vb](vbscript:msgbox(1))",
+        "![xss](data:text/html,<script>alert(1)</script>)",
+        "[good](https://example.com/recipe)",
+      ].join("\n"),
+      "Soup",
+    );
+    expect(cleaned).not.toContain("<script");
+    expect(cleaned).not.toContain("<iframe");
+    expect(cleaned).not.toContain("javascript:");
+    expect(cleaned).not.toContain("vbscript:");
+    expect(cleaned).not.toContain("data:text/html");
+    expect(cleaned).toContain("click me");
+    expect(cleaned).toContain("[good](https://example.com/recipe)");
+
+    const recipesRoot = createTempDir("mowery-xss-translate-");
+    const dir = join(recipesRoot, "safe_broth");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "en.md"),
+      `---\ntitle: "Safe Broth"\ndescription: "Warm broth."\n---\n\n## Ingredients\n\n- 1 L water\n`,
+      "utf8",
+    );
+
+    await translateRecipes(recipesRoot, {
+      translator: async () => ({
+        title: "<b>Sichere Brühe</b><script>alert(1)</script>",
+        description: "<img src=x onerror=alert(1)>Warme Brühe.",
+        markdownBody:
+          '## Zutaten\n\n- 1 L Wasser\n\n<script>alert("xss")</script>\n[link](javascript:alert(2))\n![bad](data:text/html,boom)',
+      }),
+    });
+
+    const deRaw = readFileSync(join(dir, "de.md"), "utf8");
+    expect(deRaw).not.toContain("<script");
+    expect(deRaw).not.toContain("onerror=");
+    expect(deRaw).not.toContain("javascript:");
+    expect(deRaw).not.toContain("data:text/html");
+    expect(deRaw).toContain('title: "Sichere Brühe"');
+    expect(deRaw).toContain('description: "Warme Brühe."');
+  });
+
+  test("preserves nested YAML maps, leading '+' values, single quotes with double quotes, and refuses destructive lossy overwrites", async () => {
+    const validNestedYaml = [
+      "---",
+      "title: 'Grandma''s \"Best\" Soup'",
+      'description: "+1 extra flavorful broth"',
+      "nutrition:",
+      "  calories: 250",
+      "  protein: 12",
+      "---",
+      "",
+      "- 1 carrot",
+      "",
+    ].join("\n");
+    const parsedNested = parseAndHealRecipeMarkdown(validNestedYaml, "nested_soup");
+    expect(parsedNested.healed).toBe(false);
+    expect(parsedNested.lossy).toBe(false);
+    expect(parsedNested.frontmatter["title"]).toBe('Grandma\'s "Best" Soup');
+    expect(parsedNested.frontmatter["description"]).toBe("+1 extra flavorful broth");
+    expect(parsedNested.frontmatter["nutrition"]).toEqual({ calories: 250, protein: 12 });
+
+    // Lossy salvage must NEVER overwrite the original file on disk
+    const recipesRoot = createTempDir("mowery-lossy-yaml-");
+    const brokenDir = join(recipesRoot, "broken_recipe");
+    mkdirSync(brokenDir, { recursive: true });
+    const brokenRaw = [
+      "---",
+      'title: "Broken [unclosed',
+      "tags: [a, [b, c",
+      'weird: "a" "b" "c"',
+      "---",
+      "",
+      "- 1 egg",
+      "",
+    ].join("\n");
+    const brokenPath = join(brokenDir, "en.md");
+    writeFileSync(brokenPath, brokenRaw, "utf8");
+
+    const parsedLossy = parseAndHealRecipeMarkdown(brokenRaw, "broken_recipe");
+    expect(parsedLossy.lossy).toBe(true);
+
+    const summary = await healRecipesDirectory(recipesRoot);
+    expect(summary.skippedLossyFiles).toContain(brokenPath);
+    expect(readFileSync(brokenPath, "utf8")).toBe(brokenRaw);
+  });
+
+  test("supports ':' bullets/steps, fractional servings, and caps long recipe slugs safely", () => {
+    expect(formatIngredientsMarkdown(": 2 cups flour\n: 1 tsp salt\nSauce:\n1 tbsp butter:")).toBe(
+      "- 2 cups flour\n- 1 tsp salt\n### Sauce:\n- 1 tbsp butter:",
+    );
+    expect(
+      formatInstructionsMarkdown("1: Preheat oven.\n2: Mix batter.\n: Bake until golden."),
+    ).toBe("1. Preheat oven.\n2. Mix batter.\n3. Bake until golden.");
+
+    expect(parseServingsInput("4")).toBe(4);
+    expect(parseServingsInput("4.5 servings")).toBe(4.5);
+    expect(parseServingsInput("4,5")).toBe(4.5);
+    expect(parseServingsInput("1/2")).toBe(0.5);
+    expect(parseServingsInput("1 1/2 loaves")).toBe(1.5);
+    expect(parseServingsInput("2½")).toBe(2.5);
+    expect(parseServingsInput("0")).toBeUndefined();
+
+    const longSlug = slugifyRecipeTitle(
+      "Grandma's Extra Special Super Delicious Slow Roasted Herb Garlic Butter Chicken With Crispy Potatoes And Rosemary",
+    );
+    expect(longSlug.length).toBeLessThanOrEqual(MAX_RECIPE_SLUG_LENGTH);
+    expect(longSlug.endsWith("_")).toBe(false);
+  });
+
+  test("does not move flat images when target <locale>.md exists and never overwrites existing <stem>.webp", async () => {
+    const recipesRoot = createTempDir("mowery-collision-");
+
+    // 1. Existing recipe folder with en.md — flat duplicate must NOT steal its image
+    const existingDir = join(recipesRoot, "existing_dish");
+    mkdirSync(existingDir, { recursive: true });
+    writeFileSync(
+      join(existingDir, "en.md"),
+      `---\ntitle: "Existing Dish"\n---\n\n- 1 egg\n`,
+      "utf8",
+    );
+    const flatImgPath = join(recipesRoot, "shared.png");
+    writeFileSync(flatImgPath, TINY_PNG_BYTES);
+    writeFileSync(
+      join(recipesRoot, "existing_dish.md"),
+      `---\ntitle: "Duplicate Flat"\nimages:\n  - "./shared.png"\n---\n\n- 2 eggs\n`,
+      "utf8",
+    );
+
+    // 2. Existing distinct photo.webp in another folder + incoming photo.png must produce photo-2.webp
+    const imgDir = join(recipesRoot, "distinct_photo");
+    mkdirSync(imgDir, { recursive: true });
+    const existingWebpSentinel = new TextEncoder().encode(
+      "RIFF\x10\x00\x00\x00WEBPexisting-sentinel",
+    );
+    writeFileSync(join(imgDir, "photo.webp"), existingWebpSentinel);
+    writeFileSync(join(imgDir, "photo.png"), TINY_PNG_BYTES);
+    writeFileSync(
+      join(imgDir, "en.md"),
+      `---\ntitle: "Distinct Photo"\nimages:\n  - "./photo.webp"\n  - "./photo.png"\n---\n\n![Old](./photo.webp)\n![New](./photo.png)\n`,
+      "utf8",
+    );
+
+    await healRecipesDirectory(recipesRoot);
+
+    // Flat image was NOT moved into existing_dish because existing_dish/en.md already existed
+    expect(existsSync(flatImgPath)).toBe(true);
+    expect(existsSync(join(existingDir, "shared.png"))).toBe(false);
+
+    // Existing photo.webp was NOT overwritten; photo.png became photo-2.webp
+    expect(Buffer.compare(readFileSync(join(imgDir, "photo.webp")), existingWebpSentinel)).toBe(0);
+    expect(existsSync(join(imgDir, "photo-2.webp"))).toBe(true);
+    const updatedMd = readFileSync(join(imgDir, "en.md"), "utf8");
+    expect(updatedMd).toContain("./photo.webp");
+    expect(updatedMd).toContain("./photo-2.webp");
+  });
+
+  test("keeps legacy body-only hashes compatible while v2 hashes detect title/description changes", async () => {
+    const body = "## Ingredients\n\n- 1 cup oats";
+    const legacyHash = hashMarkdownBody(body);
+    expect(matchesRecipeContentHash(legacyHash, "Old Title", "Old Desc", body)).toBe(true);
+    expect(matchesRecipeContentHash(legacyHash, "New Title", "New Desc", body)).toBe(true);
+
+    const v2Hash = hashRecipeContent("Old Title", "Old Desc", body);
+    expect(v2Hash.startsWith("v2:")).toBe(true);
+    expect(matchesRecipeContentHash(v2Hash, "Old Title", "Old Desc", body)).toBe(true);
+    expect(matchesRecipeContentHash(v2Hash, "New Title", "Old Desc", body)).toBe(false);
+    expect(matchesRecipeContentHash(v2Hash, "Old Title", "New Desc", body)).toBe(false);
+
+    // Verify editing source description triggers re-translation for a v2-hashed auto file
+    const recipesRoot = createTempDir("mowery-v2-hash-");
+    const dishDir = join(recipesRoot, "oat_porridge");
+    mkdirSync(dishDir, { recursive: true });
+    const enPath = join(dishDir, "en.md");
+    writeFileSync(
+      enPath,
+      `---\ntitle: "Oat Porridge"\ndescription: "Warm oats."\n---\n\n${body}\n`,
+      "utf8",
+    );
+
+    let callCount = 0;
+    const translator = async (req: TranslationRequest) => {
+      callCount += 1;
+      return {
+        title: req.targetLocale === "de" ? "Haferbrei" : "Mingau de Aveia",
+        description: `${req.description} (${req.targetLocale})`,
+        markdownBody: body,
+      };
+    };
+
+    await translateRecipes(recipesRoot, { translator });
+    expect(callCount).toBe(2);
+
+    // Unchanged source -> 0 calls
+    await translateRecipes(recipesRoot, { translator });
+    expect(callCount).toBe(2);
+
+    // Update ONLY description (body unchanged!) -> v2 hash invalidates and triggers 2 re-translations
+    writeFileSync(
+      enPath,
+      `---\ntitle: "Oat Porridge"\ndescription: "Creamy cinnamon oats."\n---\n\n${body}\n`,
+      "utf8",
+    );
+    await translateRecipes(recipesRoot, { translator });
+    expect(callCount).toBe(4);
+  });
 });

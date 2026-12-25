@@ -29,7 +29,7 @@ export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 - **Required TWA components** in `android/app/src/main/AndroidManifest.xml`:
   - Use upstream `com.google.androidbrowserhelper.trusted.LauncherActivity` directly (no custom `OfflineFirstTwaLauncherActivity`).
   - Declare `com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity` and wire `android:manageSpaceActivity` to avoid launch crashes (`IllegalArgumentException` when Chrome/Android resolves site data management).
-  - Keep `com.google.androidbrowserhelper.trusted.FocusActivity` and `androidx.core.content.FileProvider` (`@xml/filepaths` for `twa_splash/`).
+  - Keep `com.google.androidbrowserhelper.trusted.FocusActivity`, `androidx.core.content.FileProvider` (`@xml/filepaths` for `twa_splash/`), `androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR{,_DARK}` (exact upstream `androix` spelling), `LAUNCH_HANDLER_CLIENT_MODE=navigate-existing`, `METADATA_SHARE_TARGET` (`@string/share_target`, `ACTION_SEND` `text/plain`), and `ShortcutTrampolineActivity` shortcuts in `@xml/shortcuts`.
   - Omit unused `NotificationPermissionRequestActivity`, `DelegationService`, and `WebViewFallbackActivity`.
 - **App Links isolation**: Scope intent filters away from `/cliploop/app` so `dev.mowery.cliploop` keeps ownership.
 - **Zero permissions**: Declare zero `<uses-permission>` entries (no `INTERNET`, `ACCESS_NETWORK_STATE`, or `POST_NOTIFICATIONS`); Chrome renders the site and handles networking and offline Service Worker caching.
@@ -51,7 +51,7 @@ export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 
 - **Automated guards**:
   - `android/app/src/test/kotlin/dev/mowery/recipes/RouteScopeTest.kt` guards App Links exclusions, zero `<uses-permission>` entries, `LauncherActivity` / `ManageDataLauncherActivity`, omitted unused components, and adaptive icon XML declarations.
-  - `android/scripts/check-aab-compliance.py` checks both the built `.aab` and `AndroidManifest.xml` (zero OS permissions, `LauncherActivity` and `ManageDataLauncherActivity` present, `NotificationPermissionRequestActivity` and `DelegationService` absent, adaptive icon files present) before release upload.
+  - `android/scripts/check-aab-compliance.py` checks both the built `.aab` (passing `--require-signed` in release CI) and `AndroidManifest.xml` (zero OS permissions, `LauncherActivity`, `ManageDataLauncherActivity`, `androix` divider keys, `ShortcutTrampolineActivity`, bounds-checked ELF64 alignment).
 - **Local checks**:
 
 ```bash

@@ -7,14 +7,20 @@ declare const __SW_WARM_URLS__: readonly string[];
 declare const self: ServiceWorkerGlobalScope;
 
 const CACHE_NAME: string = __SW_CACHE_NAME__;
+const IMAGE_CACHE_NAME = "mowery-recipes-images-v1";
 const PRECACHE_URLS: readonly string[] = __SW_PRECACHE_URLS__;
 const WARM_URLS: readonly string[] = __SW_WARM_URLS__;
 const NETWORK_TIMEOUT_MS = 2500;
+const INSTALL_TIMEOUT_MS = 10_000;
 const IMAGE_CACHE_MAX_ENTRIES = 80;
 
-function normalizeCacheUrl(rawUrl: string): string {
-  const url = new URL(rawUrl);
-  url.searchParams.delete("source");
+function normalizeCacheUrl(rawUrl: string, stripAllSearch: boolean): string {
+  const url = new URL(rawUrl, self.location.origin);
+  if (stripAllSearch) {
+    url.search = "";
+  } else {
+    url.searchParams.delete("source");
+  }
   url.hash = "";
   return url.toString();
 }
@@ -33,28 +39,76 @@ function isCatalogOrTagRoute(pathname: string): boolean {
   );
 }
 
-async function trimCache(cache: Cache, maxEntries: number): Promise<void> {
-  const keys = await cache.keys();
-  if (keys.length <= maxEntries) {
+function isHashedAsset(pathname: string): boolean {
+  return /^\/(?:css|js)\/[^/]+\.[0-9a-f]{8,}\.(?:css|js)$/i.test(pathname);
+}
+
+function isCacheableResponse(response: Response): boolean {
+  return response.ok && !response.redirected;
+}
+
+async function safeCachePut(
+  cache: Cache,
+  key: RequestInfo | URL,
+  response: Response,
+): Promise<void> {
+  if (!isCacheableResponse(response)) {
     return;
   }
-  const excess = keys.length - maxEntries;
-  for (let i = 0; i < excess; i += 1) {
-    const req = keys[i];
-    if (req !== undefined) {
-      await cache.delete(req);
-    }
+  try {
+    await cache.put(key, response);
+  } catch {
+    // Ignore quota or transient Cache Storage failures so online requests never break
   }
 }
 
-async function fetchWithTimeout(request: Request, timeoutMs: number): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+async function trimCache(cache: Cache, maxEntries: number): Promise<void> {
   try {
-    return await fetch(request, { signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+    const keys = await cache.keys();
+    if (keys.length <= maxEntries) {
+      return;
+    }
+    const excess = keys.length - maxEntries;
+    for (let i = 0; i < excess; i += 1) {
+      const req = keys[i];
+      if (req !== undefined) {
+        await cache.delete(req);
+      }
+    }
+  } catch {
+    // Ignore cache trimming errors
   }
+}
+
+async function fetchWithTimeout(
+  request: Request | string,
+  timeoutMs: number,
+  init?: RequestInit,
+): Promise<Response> {
+  return await fetch(request, {
+    ...init,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+}
+
+async function awaitWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  return await new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      reject(signal.reason ?? new DOMException("Timed out", "TimeoutError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
 }
 
 self.addEventListener("install", (event: ExtendableEvent) => {
@@ -62,7 +116,19 @@ self.addEventListener("install", (event: ExtendableEvent) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
-      await cache.addAll([...PRECACHE_URLS]);
+      const uniquePrecacheUrls = [
+        ...new Set(PRECACHE_URLS.map((u) => new URL(u, self.location.origin).toString())),
+      ];
+      await Promise.all(
+        uniquePrecacheUrls.map(async (u) => {
+          const req = new Request(u, { cache: "reload" });
+          const res = await fetchWithTimeout(req, INSTALL_TIMEOUT_MS);
+          if (!isCacheableResponse(res)) {
+            throw new Error(`Failed to precache ${u}: HTTP ${res.status}`);
+          }
+          await cache.put(u, res);
+        }),
+      );
     })(),
   );
 });
@@ -80,30 +146,35 @@ self.addEventListener("activate", (event: ExtendableEvent) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME && key !== `${CACHE_NAME}-images`)
+          .filter((key) => key !== CACHE_NAME && key !== IMAGE_CACHE_NAME)
           .map((key) => caches.delete(key)),
       );
       await self.clients.claim();
 
-      // Non-blocking background warm-up of per-locale and full offline recipe JSON bundles
-      void (async () => {
-        try {
-          const cache = await caches.open(CACHE_NAME);
-          await Promise.all(
-            WARM_URLS.map(async (u) => {
-              const existing = await cache.match(u);
-              if (existing === undefined) {
-                const res = await fetch(u);
-                if (res.ok) {
-                  await cache.put(u, res);
-                }
+      // Deduplicate warm-up URLs against precache and warm inside event.waitUntil
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        const precacheSet = new Set(
+          PRECACHE_URLS.map((u) => new URL(u, self.location.origin).toString()),
+        );
+        const uniqueWarmUrls = [
+          ...new Set(WARM_URLS.map((u) => new URL(u, self.location.origin).toString())),
+        ].filter((u) => !precacheSet.has(u));
+
+        await Promise.allSettled(
+          uniqueWarmUrls.map(async (u) => {
+            const existing = await cache.match(u);
+            if (existing === undefined) {
+              const res = await fetchWithTimeout(u, INSTALL_TIMEOUT_MS);
+              if (isCacheableResponse(res)) {
+                await safeCachePut(cache, u, res);
               }
-            }),
-          );
-        } catch {
-          // Offline or transient network error during background warm-up
-        }
-      })();
+            }
+          }),
+        );
+      } catch {
+        // Offline or transient network error during background warm-up
+      }
     })(),
   );
 });
@@ -132,7 +203,7 @@ self.addEventListener("fetch", (event: FetchEvent) => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
-        const cacheKey = normalizeCacheUrl(request.url);
+        const cacheKey = normalizeCacheUrl(request.url, isHtmlNavigation);
 
         try {
           const preloadPromise = isHtmlNavigation
@@ -142,13 +213,23 @@ self.addEventListener("fetch", (event: FetchEvent) => {
                 }
               ).preloadResponse
             : undefined;
-          const preloaded = preloadPromise !== undefined ? await preloadPromise : undefined;
+          let preloaded: Response | undefined;
+          if (preloadPromise !== undefined) {
+            try {
+              preloaded = await awaitWithTimeout(preloadPromise, NETWORK_TIMEOUT_MS);
+            } catch {
+              preloaded = undefined;
+            }
+          }
           const networkResponse =
             preloaded !== undefined
               ? preloaded
               : await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
-          if (networkResponse.ok) {
-            await cache.put(cacheKey, networkResponse.clone());
+          if (networkResponse.status >= 500) {
+            throw new Error(`Upstream error HTTP ${networkResponse.status}`);
+          }
+          if (isCacheableResponse(networkResponse)) {
+            await safeCachePut(cache, cacheKey, networkResponse.clone());
           }
           return networkResponse;
         } catch {
@@ -157,20 +238,20 @@ self.addEventListener("fetch", (event: FetchEvent) => {
             return cached;
           }
 
-          if (isHtmlNavigation && isCatalogOrTagRoute(url.pathname)) {
-            const pathOnlyMatch = await cache.match(new URL(url.pathname, url.origin).toString());
+          if (isHtmlNavigation) {
+            const pathOnlyKey = new URL(url.pathname, url.origin).toString();
+            const pathOnlyMatch = await cache.match(pathOnlyKey);
             if (pathOnlyMatch !== undefined) {
               return pathOnlyMatch;
             }
-          }
 
-          if (
-            isHtmlNavigation &&
-            (isRecipeRoute(url.pathname) || isCatalogOrTagRoute(url.pathname))
-          ) {
-            const shell = await cache.match(new URL("/offline-shell.html", url.origin).toString());
-            if (shell !== undefined) {
-              return shell;
+            if (isRecipeRoute(url.pathname) || isCatalogOrTagRoute(url.pathname)) {
+              const shell = await cache.match(
+                new URL("/offline-shell.html", url.origin).toString(),
+              );
+              if (shell !== undefined) {
+                return shell;
+              }
             }
           }
 
@@ -193,16 +274,16 @@ self.addEventListener("fetch", (event: FetchEvent) => {
           return coreHit;
         }
 
-        const imgCache = await caches.open(`${CACHE_NAME}-images`);
+        const imgCache = await caches.open(IMAGE_CACHE_NAME);
         const cached = await imgCache.match(request);
         if (cached !== undefined) {
           return cached;
         }
 
         try {
-          const networkResponse = await fetch(request);
-          if (networkResponse.ok) {
-            await imgCache.put(request, networkResponse.clone());
+          const networkResponse = await fetchWithTimeout(request, INSTALL_TIMEOUT_MS);
+          if (isCacheableResponse(networkResponse)) {
+            await safeCachePut(imgCache, request, networkResponse.clone());
             void trimCache(imgCache, IMAGE_CACHE_MAX_ENTRIES);
           }
           return networkResponse;
@@ -214,14 +295,40 @@ self.addEventListener("fetch", (event: FetchEvent) => {
     return;
   }
 
-  // CSS / JS / manifest: network-first with fast fallback to pre-cache
+  if (isHashedAsset(url.pathname)) {
+    // Content-hashed CSS/JS assets are immutable: serve cache-first
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(request);
+        if (cached !== undefined) {
+          return cached;
+        }
+        try {
+          const networkResponse = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
+          if (isCacheableResponse(networkResponse)) {
+            await safeCachePut(cache, request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch {
+          return new Response("", { status: 504 });
+        }
+      })(),
+    );
+    return;
+  }
+
+  // Unhashed CSS / JS / manifest: network-first with fast fallback to pre-cache
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
       try {
         const networkResponse = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
-        if (networkResponse.ok) {
-          await cache.put(request, networkResponse.clone());
+        if (networkResponse.status >= 500) {
+          throw new Error(`Upstream error HTTP ${networkResponse.status}`);
+        }
+        if (isCacheableResponse(networkResponse)) {
+          await safeCachePut(cache, request, networkResponse.clone());
         }
         return networkResponse;
       } catch {

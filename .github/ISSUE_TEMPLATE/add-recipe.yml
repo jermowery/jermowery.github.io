@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Fill out the boxes below to publish a recipe on **mowery.dev**. Once submitted, GitHub formats the recipe, optimizes any photos you attach, translates it into English, German, and Brazilian Portuguese, and replies here with the live link.
+        Fill out the boxes below to publish a recipe on **mowery.dev**. Use plain text or simple Markdown (raw HTML tags and scripts are stripped automatically). Once submitted, GitHub formats the recipe, optimizes up to 10 attached photos (max 10 MB each), translates it into English, German, and Brazilian Portuguese, and replies here with the live link.
 
   - type: input
     id: title
@@ -43,7 +43,7 @@ body:
     id: servings
     attributes:
       label: Servings
-      description: Optional number of servings, pieces, or loaves (enter a number so readers can scale the recipe).
+      description: Optional number of servings, pieces, or loaves (integers, decimals like 4.5, or fractions like 1 1/2 are supported so readers can scale the recipe).
       placeholder: "8"
     validations:
       required: false
@@ -76,7 +76,7 @@ body:
     id: ingredients
     attributes:
       label: Ingredients
-      description: List one ingredient per line with its quantity and unit.
+      description: "List one ingredient per line with its quantity and unit. Subheadings (like \"### Sauce\" or \"Sauce:\") and bullets (-, *, +, •, :) are supported."
       placeholder: |
         2 cups flour
         1 tsp baking soda
@@ -90,7 +90,7 @@ body:
     id: instructions
     attributes:
       label: Instructions
-      description: Write the cooking steps in order, one step per line.
+      description: "Write the cooking steps in order, one step per line. Numbered steps (1., 1), or 1:), subheadings (like \"### Baking\"), and : bullets are supported."
       placeholder: |
         Preheat the oven to 325°F and grease a 9x5 loaf pan.
         Mix the dry ingredients in a large bowl.
@@ -103,7 +103,7 @@ body:
     id: notes_photos
     attributes:
       label: Notes & Photos
-      description: Drag and drop or paste photos right into this box! You can also include tips, substitutions, or family notes.
+      description: Drag and drop or paste up to 10 photos (JPEG, PNG, GIF, or WebP, max 10 MB each) right into this box! You can also include tips, substitutions, or family notes. Plain text and safe HTTPS Markdown links are supported.
       placeholder: "Drag or paste photos here, and add any extra notes..."
     validations:
       required: false

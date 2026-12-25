@@ -25,7 +25,10 @@ html[data-theme="light"] {
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-pill: 999px;
-  --sticky-scroll-offset: 10rem;
+  --header-height: 4.5rem;
+  --toolbar-height: 4.5rem;
+  --timers-dock-height: 0px;
+  --sticky-scroll-offset: calc(var(--header-height) + var(--toolbar-height) + 1rem);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -250,6 +253,19 @@ a:hover {
   display: none;
 }
 
+.img-placeholder.is-error {
+  background-image: none;
+  animation: none;
+}
+
+.img-placeholder.is-error::before {
+  display: none;
+}
+
+.img-placeholder.is-error img {
+  opacity: 0;
+}
+
 .img-placeholder img {
   position: relative;
   z-index: 1;
@@ -334,6 +350,14 @@ html.js-ready .img-placeholder.is-cached img {
   gap: 0.375rem;
 }
 
+.search-field-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
 .search-icon {
   position: absolute;
   inset-inline-start: 0.85rem;
@@ -345,6 +369,7 @@ html.js-ready .img-placeholder.is-cached img {
 
 .search-input {
   flex: 1 1 auto;
+  inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 2.75rem;
   padding: 0.5rem 2.75rem 0.5rem 2.4rem;
@@ -363,7 +388,7 @@ html.js-ready .img-placeholder.is-cached img {
 
 .search-clear-btn {
   position: absolute;
-  inset-inline-end: 5.5rem;
+  inset-inline-end: 0.125rem;
   min-inline-size: 2.75rem;
   min-block-size: 2.75rem;
   border: 0;
@@ -631,14 +656,21 @@ html.js-ready .img-placeholder.is-cached img {
   gap: 1.375rem;
 }
 
+#not-found-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+}
+
 .recipe-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  overflow: hidden;
   box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
+}
+
+.recipe-card:has(.card-typographic-banner) {
+  align-self: start;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -660,14 +692,24 @@ html.js-ready .img-placeholder.is-cached img {
   display: flex;
   flex-direction: column;
   block-size: 100%;
+  border-radius: calc(var(--radius-lg) - 1px);
   text-decoration: none;
   color: inherit;
+}
+
+.recipe-card-link:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--bg-surface);
+  border-radius: var(--radius-lg);
 }
 
 .card-media {
   aspect-ratio: 16 / 10;
   inline-size: 100%;
   overflow: hidden;
+  border-start-start-radius: calc(var(--radius-lg) - 1px);
+  border-start-end-radius: calc(var(--radius-lg) - 1px);
   background: var(--bg-subtle);
 }
 
@@ -679,7 +721,9 @@ html.js-ready .img-placeholder.is-cached img {
 }
 
 .card-typographic-banner {
-  padding: 1rem 1.25rem 0.75rem;
+  padding: 0.9rem 1.25rem 0.7rem;
+  border-start-start-radius: calc(var(--radius-lg) - 1px);
+  border-start-end-radius: calc(var(--radius-lg) - 1px);
   background: linear-gradient(135deg, var(--bg-accent-soft), var(--bg-subtle));
   border-block-end: 1px solid var(--border-subtle);
   display: flex;
@@ -890,9 +934,9 @@ html.js-ready .img-placeholder.is-cached img {
 .recipe-hero {
   margin: 0 0 1.375rem;
   inline-size: 100%;
-  max-inline-size: 52rem;
+  max-inline-size: 67.5rem;
   aspect-ratio: 16 / 10;
-  max-block-size: 26rem;
+  max-block-size: 28rem;
   border-radius: var(--radius-lg);
   overflow: hidden;
   border: 1px solid var(--border-subtle);
@@ -909,7 +953,7 @@ html.js-ready .img-placeholder.is-cached img {
 /* Sticky Kitchen Toolbar (every button >= 44x44px / 2.75rem) */
 .kitchen-toolbar {
   position: sticky;
-  inset-block-start: 4.4rem;
+  inset-block-start: var(--header-height);
   z-index: 80;
   display: flex;
   flex-wrap: wrap;
@@ -1060,8 +1104,8 @@ html.js-ready .img-placeholder.is-cached img {
 
   .recipe-ingredients-col {
     position: sticky;
-    inset-block-start: 9.25rem;
-    max-block-size: calc(100vh - 10.5rem);
+    inset-block-start: calc(var(--header-height) + var(--toolbar-height) + 1.25rem);
+    max-block-size: calc(100vh - var(--header-height) - var(--toolbar-height) - 2.5rem);
     overflow-y: auto;
   }
 }
@@ -1107,9 +1151,11 @@ html.js-ready .img-placeholder.is-cached img {
 .instruction-list > li.checkable-item {
   list-style: none;
   margin-inline-start: -1.4rem;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75rem;
+  row-gap: 0.45rem;
+  align-items: start;
   padding: 0.625rem 0.75rem;
   min-block-size: 2.75rem;
   border-block-end: 1px solid var(--border-subtle);
@@ -1117,11 +1163,20 @@ html.js-ready .img-placeholder.is-cached img {
   cursor: pointer;
 }
 
-.instruction-list {
-  counter-reset: step-counter;
+.checkable-item > .step-timer-row {
+  grid-column: 2;
+  margin-block-start: 0;
 }
 
-.instruction-list > li.checkable-item {
+.instruction-list {
+  counter-reset: step-counter var(--step-counter-start, 0);
+}
+
+.instruction-list[start="0"] {
+  counter-reset: step-counter -1;
+}
+
+.instruction-list > li {
   counter-increment: step-counter;
 }
 
@@ -1130,6 +1185,19 @@ html.js-ready .img-placeholder.is-cached img {
   font-weight: 700;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
+}
+
+.instruction-list > li.checkable-item .step-text > p:first-child {
+  display: inline;
+  margin-block: 0;
+}
+
+.instruction-list > li.checkable-item .step-text > p:not(:first-child) {
+  margin-block: 0.5rem 0;
+}
+
+.ingredient-list > li.checkable-item .step-text > p:last-child {
+  margin-block-end: 0;
 }
 
 .ingredient-list > li.checkable-item:hover,
@@ -1301,12 +1369,22 @@ html.js-ready .img-placeholder.is-cached img {
   color: var(--accent-on-soft);
 }
 
+body.has-active-timers {
+  padding-block-end: calc(
+    var(--timers-dock-height, 9.5rem) +
+    1.5rem +
+    env(safe-area-inset-bottom, 0px)
+  );
+}
+
 .timers-dock {
   position: fixed;
-  inset-block-end: 1rem;
-  inset-inline-end: 1rem;
+  inset-block-end: max(1rem, env(safe-area-inset-bottom, 0px));
+  inset-inline-end: max(1rem, env(safe-area-inset-right, 0px));
   z-index: 140;
-  inline-size: min(22.5rem, calc(100vw - 2rem));
+  inline-size: min(24rem, calc(100vw - 2rem));
+  max-block-size: min(55vh, 26rem);
+  overflow-y: auto;
   background: var(--bg-surface);
   border: 2px solid var(--border-control);
   border-radius: var(--radius-lg);
@@ -1322,7 +1400,16 @@ html.js-ready .img-placeholder.is-cached img {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   margin-block-end: 0.5rem;
+}
+
+.timers-dock.is-minimized .timers-dock-header {
+  margin-block-end: 0;
+}
+
+.timers-dock.is-minimized .timers-dock-list {
+  display: none;
 }
 
 .timers-dock-title {
@@ -1333,6 +1420,25 @@ html.js-ready .img-placeholder.is-cached img {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-secondary);
+}
+
+.timers-dock-toggle {
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  padding: 0.25rem 0.65rem;
+  border: 1.5px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.timers-dock-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .timers-dock-list {
@@ -1379,6 +1485,7 @@ html.js-ready .img-placeholder.is-cached img {
 
 .timer-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
 }
@@ -1511,6 +1618,13 @@ html.js-ready .img-placeholder.is-cached img {
     flex: 1 1 100%;
     max-inline-size: 100%;
   }
+
+  .timers-dock {
+    inset-inline-start: max(0.75rem, env(safe-area-inset-left, 0px));
+    inset-inline-end: max(0.75rem, env(safe-area-inset-right, 0px));
+    inset-block-end: max(0.75rem, env(safe-area-inset-bottom, 0px));
+    inline-size: auto;
+  }
 }
 
 @media (max-width: 36rem) {
@@ -1522,6 +1636,20 @@ html.js-ready .img-placeholder.is-cached img {
 @media (max-width: 30rem) {
   .container {
     padding-inline: 0.875rem;
+  }
+
+  .search-icon {
+    inset-inline-start: 0.7rem;
+  }
+
+  .search-input {
+    padding-inline: 2.1rem 2.5rem;
+    font-size: 0.9rem;
+  }
+
+  .search-submit-btn {
+    min-inline-size: 3.75rem;
+    padding-inline: 0.65rem;
   }
 
   .tag-filter-bar {
@@ -1578,10 +1706,17 @@ html.js-ready .img-placeholder.is-cached img {
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 @media (prefers-contrast: more) {
   :root,
+  :root:not([data-theme="light"]),
   html[data-theme="light"],
   html[data-theme="dark"] {
     --text-muted: var(--text-primary);
@@ -1646,6 +1781,7 @@ html.js-ready .img-placeholder.is-cached img {
   }
 
   body,
+  body.has-active-timers,
   .recipe-page,
   .recipe-body {
     font-family: Georgia, "Times New Roman", Times, serif;
@@ -1709,11 +1845,16 @@ html.js-ready .img-placeholder.is-cached img {
   .recipe-hero,
   .recipe-hero img,
   .recipe-img-frame,
-  .recipe-img,
+  .recipe-img {
+    max-block-size: 260px;
+    inline-size: auto;
+    max-inline-size: 100%;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
   blockquote,
   table {
-    max-block-size: 200px;
-    inline-size: auto;
     page-break-inside: avoid;
     break-inside: avoid;
   }
@@ -1724,15 +1865,35 @@ html.js-ready .img-placeholder.is-cached img {
     color: #000000 !important;
   }
 
-  .ingredient-list > li.checkable-item,
-  .instruction-list > li.checkable-item {
-    display: block;
+  .ingredient-list > li.checkable-item {
+    display: list-item;
+    list-style: disc;
     margin-inline-start: 0;
     min-block-size: 0;
     padding: 3pt 0;
     border-block-end: 0;
     page-break-inside: avoid;
     break-inside: avoid;
+  }
+
+  .instruction-list > li.checkable-item {
+    display: list-item;
+    list-style: none;
+    margin-inline-start: 0;
+    min-block-size: 0;
+    padding: 3pt 0;
+    border-block-end: 0;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .ingredient-list > li.is-checked .step-text,
+  .instruction-list > li.is-checked .step-text,
+  .ingredient-list > li.is-checked .ing-qty,
+  .ingredient-list > li.is-checked .temp-val,
+  .instruction-list > li.is-checked .temp-val {
+    color: #000000 !important;
+    text-decoration: none !important;
   }
 
   a {

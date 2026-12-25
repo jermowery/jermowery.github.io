@@ -595,13 +595,45 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
       "",
     );
 
-    // 3. Navigate back to /: active timer persists across pages via sessionStorage and can be dismissed cleanly
+    // 3. Navigate back to /: active timer persists across pages via localStorage and can be paused/reset/minimized/dismissed cleanly
     await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
     expect(await page.locator("#kitchen-timers-dock").isVisible()).toBe(true);
     expect(await page.locator("#kitchen-timers-list .timer-card").count()).toBe(1);
+    expect(await page.evaluate(() => document.body.classList.contains("has-active-timers"))).toBe(
+      true,
+    );
+
+    // Focus preservation inside timer dock when toggling Pause/Resume & +1 min
+    const toggleBtn = page.locator('button[data-timer-action="toggle"]').first();
+    await toggleBtn.focus();
+    await page.keyboard.press("Enter");
+    expect(
+      await page.evaluate(() => document.activeElement?.getAttribute("data-timer-action")),
+    ).toBe("toggle");
+
+    const resetTimerBtn = page.locator('button[data-timer-action="reset"]').first();
+    await resetTimerBtn.click();
+    expect(
+      await page.evaluate(() => document.activeElement?.getAttribute("data-timer-action")),
+    ).toBe("reset");
+
+    // Minimize / Expand dock toggle
+    const dockToggle = page.locator(".timers-dock-toggle");
+    await dockToggle.click();
+    expect(await dockToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      await page
+        .locator("#kitchen-timers-dock")
+        .evaluate((el) => el.classList.contains("is-minimized")),
+    ).toBe(true);
+    await dockToggle.click();
+    expect(await dockToggle.getAttribute("aria-expanded")).toBe("true");
 
     await page.locator('button[data-timer-action="dismiss"]').click();
     expect(await page.locator("#kitchen-timers-dock").isHidden()).toBe(true);
+    expect(await page.evaluate(() => document.body.classList.contains("has-active-timers"))).toBe(
+      false,
+    );
 
     // 4. Shareable URL query parameters (?scale=2&units=metric) restore state on load and update on button click
     await page.goto(`${baseUrl}/recipes/waffles/?scale=2&units=metric`, {
@@ -633,4 +665,109 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
 
     await context.close();
   }, 30_000);
+
+  test("verifies unclipped card focus ring, timer row sibling structure, dark/contrast no-JS styles, dock footer clearance, and checklist reset focus", async () => {
+    if (browser === undefined) {
+      throw new Error("Browser failed to initialize");
+    }
+
+    // 1. No-JS dark mode works automatically via prefers-color-scheme when data-theme is absent
+    const noJsDarkContext = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      colorScheme: "dark",
+      javaScriptEnabled: false,
+    });
+    const noJsDarkPage = await noJsDarkContext.newPage();
+    await noJsDarkPage.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
+    const darkNoJsInfo = await noJsDarkPage.evaluate(() => ({
+      dataTheme: document.documentElement.getAttribute("data-theme"),
+      bg: getComputedStyle(document.documentElement).backgroundColor,
+    }));
+    expect(darkNoJsInfo.dataTheme).toBeNull();
+    expect(darkNoJsInfo.bg).toBe("rgb(22, 20, 18)");
+    await noJsDarkContext.close();
+
+    // 2. Card focus ring not clipped + prefers-contrast: more wins in dark mode
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      colorScheme: "dark",
+      contrast: "more",
+    });
+    const page = await context.newPage();
+    await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
+
+    const cardOverflowAndContrast = await page.evaluate(() => {
+      const card = document.querySelector<HTMLElement>(".recipe-card");
+      const rootStyle = getComputedStyle(document.documentElement);
+      return {
+        cardOverflow: card !== null ? getComputedStyle(card).overflow : "",
+        textPrimary: rootStyle.getPropertyValue("--text-primary").trim(),
+        textMuted: rootStyle.getPropertyValue("--text-muted").trim(),
+      };
+    });
+    expect(cardOverflowAndContrast.cardOverflow).not.toBe("hidden");
+    expect(cardOverflowAndContrast.textMuted).toBe(cardOverflowAndContrast.textPrimary);
+
+    // 3. .step-timer-row is a sibling (not descendant) of .step-text & #reset-checks-btn preserves focus
+    await page.goto(`${baseUrl}/recipes/rice/`, { waitUntil: "domcontentloaded" });
+    const timerDomCheck = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll<HTMLElement>(".step-timer-row"));
+      const nestedInsideStepText = rows.some((row) => row.closest(".step-text") !== null);
+      const firstOl = document.querySelector<HTMLOListElement>("ol.instruction-list");
+      return {
+        rowCount: rows.length,
+        nestedInsideStepText,
+        olStart: firstOl?.start ?? 1,
+        counterVar: firstOl?.style.getPropertyValue("--step-counter-start") ?? "",
+      };
+    });
+    expect(timerDomCheck.rowCount).toBeGreaterThan(0);
+    expect(timerDomCheck.nestedInsideStepText).toBe(false);
+    if (timerDomCheck.olStart === 0) {
+      expect(timerDomCheck.counterVar).toBe("-1");
+    }
+
+    const firstCb = page.locator("input.step-checkbox").first();
+    await firstCb.check();
+    const resetBtn = page.locator("#reset-checks-btn");
+    expect(await resetBtn.isVisible()).toBe(true);
+    await resetBtn.focus();
+    await page.keyboard.press("Enter");
+    expect(await resetBtn.isHidden()).toBe(true);
+    const activeAfterReset = await page.evaluate(() => document.activeElement?.tagName ?? "BODY");
+    expect(activeAfterReset).not.toBe("BODY");
+
+    // 4. .timers-dock never occludes footer theme switcher at bottom of page (1280x900 & 390x844)
+    await page.locator(".step-timer-chip").first().click();
+    for (const vp of [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(80);
+      const footerClearance = await page.evaluate(() => {
+        const dock = document.getElementById("kitchen-timers-dock");
+        const themeGroup = document.querySelector<HTMLElement>(".theme-switcher");
+        if (dock === null || themeGroup === null) {
+          return { overlaps: true, hasClass: false };
+        }
+        const dockRect = dock.getBoundingClientRect();
+        const themeRect = themeGroup.getBoundingClientRect();
+        const overlaps =
+          dockRect.left < themeRect.right &&
+          dockRect.right > themeRect.left &&
+          dockRect.top < themeRect.bottom &&
+          dockRect.bottom > themeRect.top;
+        return {
+          overlaps,
+          hasClass: document.body.classList.contains("has-active-timers"),
+        };
+      });
+      expect(footerClearance.hasClass).toBe(true);
+      expect(footerClearance.overlaps).toBe(false);
+    }
+
+    await context.close();
+  }, 25_000);
 });

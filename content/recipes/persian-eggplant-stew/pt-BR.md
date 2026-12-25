@@ -7,7 +7,7 @@ tags:
   - lunch
   - soup
 images:
-  - "https://static01.nyt.com/images/2019/05/15/dining/14Iranianrex6/merlin_154114563_510d1c7c-f8d0-4f6f-9bf9-c0756e7619c9-articleLarge.webp"
+  - "https://static01.nyt.com/images/2019/05/15/dining/14Iranianrex6/merlin_154114563_510d1c7c-f8d0-4f6f-9bf9-c0756e7619c9-articleLarge.jpg"
 translation_status: "auto"
 translated_from: "en"
 source_body_hash: "07087233129eb27041118bd1d89b692b38fc945c54784d855c45d2a13ea71f0e"

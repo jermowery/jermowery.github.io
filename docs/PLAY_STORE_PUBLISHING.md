@@ -30,6 +30,7 @@ Recipe updates and web deployments go live **instantly** without uploading a new
   - Release `1.0.0` (`10000`) is live on Production (`Available on Google Play`, 178 countries/regions).
   - Release `1.0.1` (`10001`) fixed the launch crash (`ManageDataLauncherActivity`) and shipped the full-bleed purple open-book adaptive icon (`ic_launcher_background.xml`, enlarged safe-zone `ic_launcher_foreground.xml`, `evenOdd` `ic_launcher_monochrome.xml`, regenerated legacy mipmaps, and Play Store `icon.png`).
   - Release `1.0.2` (`10002`) removes all Android `<uses-permission>` entries and switches to upstream `com.google.androidbrowserhelper.trusted.LauncherActivity` directly (dropping `ACCESS_NETWORK_STATE`, `OfflineFirstTwaLauncherActivity.kt`, `NotificationPermissionRequestActivity`, `DelegationService`, and `WebViewFallbackActivity`). Both invariants are guarded by `RouteScopeTest.kt` and `android/scripts/check-aab-compliance.py`.
+  - Current `main` manifest adds upstream `androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR{,_DARK}` keys, `LAUNCH_HANDLER_CLIENT_MODE=navigate-existing`, `ACTION_SEND` (`text/plain`) Share Target via `@string/share_target`, and `ShortcutTrampolineActivity` shortcuts (not yet tagged as `v1.0.3`).
 - **Web ↔ Android linkage & PWA features:**
   - Localized Web App Manifests live at `/manifest.webmanifest`, `/de/manifest.webmanifest`, and `/pt-br/manifest.webmanifest` (all sharing `"id": "/?source=pwa"` and `"scope": "/"`).
   - PWA favicons (`/favicon.svg`, `/favicon.ico`, `/apple-touch-icon.png`) and manifest icons (`/icon_{192,512}.png`, `/maskable_icon_{192,512}.png`) are generated from the same royal-plum open-book artwork as the Android listing via `bun run play:icons` / `bun run play:assets`.
@@ -52,7 +53,7 @@ git push origin v1.0.3
 
 You can also run `.github/workflows/release-android.yml` manually via `workflow_dispatch` and choose the target `version`, `track` (`internal`, `alpha`, `beta`, or `production`), and `status` (`completed` or `draft`).
 
-On each release run, the workflow runs `lintDebug`, `testDebugUnitTest`, `assembleRelease`, and `bundleRelease`; verifies the bundle and manifest with `android/scripts/check-aab-compliance.py` (including `ManageDataLauncherActivity` and adaptive icon XML checks); publishes a GitHub Release with SHA-256 checksums; uploads the `.aab`, mapping file, and release notes to Google Play via `r0adkll/upload-google-play@v1` (`tracks:`); and syncs localized store listings with `android/scripts/sync-play-listing.py`.
+On each release run (using SHA-pinned actions and concurrency guarding), the workflow runs `lintDebug`, `testDebugUnitTest`, `assembleRelease`, and `bundleRelease`; requires signing secrets and verifies the signed bundle and manifest with `android/scripts/check-aab-compliance.py --require-signed`; publishes a GitHub Release with SHA-256 checksums; uploads the `.aab`, mapping file, and release notes to Google Play via `r0adkll/upload-google-play` (`tracks:`); and syncs localized store listings with `android/scripts/sync-play-listing.py` when Play upload succeeds.
 
 ---
 

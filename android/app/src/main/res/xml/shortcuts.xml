@@ -9,7 +9,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://mowery.dev/?source=pwa"
-            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
             android:targetPackage="dev.mowery.recipes" />
     </shortcut>
     <shortcut
@@ -21,7 +21,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://mowery.dev/de/?source=pwa"
-            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
             android:targetPackage="dev.mowery.recipes" />
     </shortcut>
     <shortcut
@@ -33,7 +33,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://mowery.dev/pt-br/?source=pwa"
-            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
             android:targetPackage="dev.mowery.recipes" />
     </shortcut>
 </shortcuts>

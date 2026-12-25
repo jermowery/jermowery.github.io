@@ -11,8 +11,8 @@ images:
 featured_image: "https://static01.nyt.com/images/2020/10/30/dining/30tanisrex1-stew/merlin_179039508_8384549d-9354-48f6-88ad-3f0139cf2820-articleLarge.jpg"
 translation_status: "auto"
 translated_from: "en"
-source_body_hash: "2378b6fbbf15f06af076f58fe8b06e93491e2b8dc71510009d27338ef64ee018"
-ai_body_hash: "f946ca029836e57f3f9f5b90180ba904b892ca24553710d37bb838e65c5921af"
+source_body_hash: "dece33898596d62cd0b85ddbae96bb2a6288165cc1636912cf1956cae9282637"
+ai_body_hash: "09f2c2a19bd268d33dd13815aed7efe5952655cd87fb8db5f3a0ebcaf4096cc1"
 ---
 
 [Original](https://cooking.nytimes.com/recipes/1021588-smoky-lentil-stew-with-leeks-and-potatoes)
@@ -73,4 +73,4 @@ Nota: as lentilhas e o alho-poró começam em duas panelas separadas e depois v�
 
 # Fotos
 
-![Ensopado de lentilha](https://static01.nyt.com/images/2020/10/30/dining/30tanisrex1-stew/merlin_179039508_8384549d-9354-48f6-88ad-3f0139cf2820-articleLarge.webp)
+![Ensopado de lentilha](https://static01.nyt.com/images/2020/10/30/dining/30tanisrex1-stew/merlin_179039508_8384549d-9354-48f6-88ad-3f0139cf2820-articleLarge.jpg)

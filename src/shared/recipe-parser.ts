@@ -7,7 +7,7 @@ const QTY_PART =
 const LEADING_PREFIX_RE = /^(?:(?:\(optional\)|optional:|optionally)\s+)/iu;
 
 const QTY_RANGE_RE = new RegExp(
-  `^(${QTY_PART})(?:\\s*(?:-|–|—|to|bis|a)\\s*(${QTY_PART}))?(?=\\s|$|[a-zA-ZäöüÄÖÜß()])`,
+  `^(${QTY_PART})(?:\\s*(?:-|–|—|to|bis|a)\\s*(${QTY_PART}))?(?=\\s|$|[\\p{L}()])`,
   "iu",
 );
 
@@ -16,10 +16,16 @@ const MULTI_WORD_UNITS: readonly string[] = [
   "can of sweetened condensed milk",
   "cans sweetened condensed milk",
   "can sweetened condensed milk",
+  "latas de leite condensado",
+  "lata de leite condensado",
   "cans of condensed milk",
   "can of condensed milk",
   "cans condensed milk",
   "can condensed milk",
+  "sachês de açúcar de baunilha",
+  "sachê de açúcar de baunilha",
+  "sachês de açúcar baunilha",
+  "sachê de açúcar baunilha",
   "packets of vanilla sugar",
   "packet of vanilla sugar",
   "packets vanilla sugar",
@@ -27,8 +33,12 @@ const MULTI_WORD_UNITS: readonly string[] = [
   "päckchen vanillezucker",
   "colheres de sopa",
   "colher de sopa",
+  "colheres (sopa)",
+  "colher (sopa)",
   "colheres de chá",
   "colher de chá",
+  "colheres (chá)",
+  "colher (chá)",
   "xícaras de chá",
   "xícara de chá",
   "fluid ounces",
@@ -41,10 +51,11 @@ const MULTI_WORD_UNITS: readonly string[] = [
 const NON_INGREDIENT_LINE_RE =
   /^(?:preheat\b|lightly\s+grease\b|bake\b|cook\b|stir\b|mix\b|combine\b|pour\b|let\s+cool\b)/iu;
 
-const DIMENSION_FOLLOW_RE = /^(?:\s*(?:x|×|-|\s)\s*\d|\s*-?\s*inch(?:es)?\b)/iu;
+const DIMENSION_FOLLOW_RE =
+  /^(?:\s*(?:x|×)\s*\d|\s*-?\s*inch(?:es)?(?![\p{L}\p{N}])|\s*["″]\s*(?:x|×))/iu;
 
 const TIME_UNIT_FOLLOW_RE =
-  /^\s*(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|minuten|stunden|minutos|horas)\b/iu;
+  /^\s*(?:minutes?|mins?\.?|hours?|hrs?|seconds?|secs?|days?|minuten?|stunden?|std\.?|sekunden?|sek\.?|minutos?|horas?|segundos?)(?![\p{L}\p{N}])/iu;
 
 export function escapeHtml(value: string): string {
   return value
@@ -81,13 +92,13 @@ export function isUnitOnlyParenthetical(parenContent: string): boolean {
     return false;
   }
 
-  const segments = inner.split(/\s*(?:,|;|(?<=[a-zA-Z.])\/)\s*/);
+  const segments = inner.split(/\s*(?:,|;|(?<=[\p{L}.])\/)\s*/u);
   if (segments.length === 0) {
     return false;
   }
 
   const segmentRe = new RegExp(
-    `^(${QTY_PART})(?:\\s*(?:-|–|to)\\s*(${QTY_PART}))?\\s*([a-zA-ZäöüÄÖÜß.]+(?:\\s+[a-zA-ZäöüÄÖÜß.]+)?)$`,
+    `^(${QTY_PART})(?:\\s*(?:-|–|to)\\s*(${QTY_PART}))?\\s*([\\p{L}.]+(?:\\s+[\\p{L}.]+)?)$`,
     "iu",
   );
 
@@ -168,7 +179,7 @@ export function parseIngredientLine(plainLine: string): IngredientToken | undefi
 
   // 2. Check single-token unit (handles both "200g" attached and "2 cups" space-separated)
   if (unit === undefined) {
-    const tokenMatch = /^([A-Za-zäöüÄÖÜß]+\.?)(?=\s|$|[(),.;/])/u.exec(trimmedAfterQty);
+    const tokenMatch = /^([\p{L}]+\.?)(?=\s|$|[(),.;/])/u.exec(trimmedAfterQty);
     if (tokenMatch !== null && tokenMatch[1] !== undefined) {
       const candidate = tokenMatch[1];
       // Single-letter "c" or "T" or "t" requires separating whitespace from the number ("2 c flour", not "2carrots")
@@ -334,6 +345,142 @@ export function annotateTemperaturesInHtml(html: string): string {
     .join("");
 }
 
+function decodeBasicEntities(value: string): string {
+  return value
+    .replaceAll("&amp;", "&")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&nbsp;", " ");
+}
+
+/**
+ * Matches plain text `targetPlain` against the start of `html` (skipping leading wrapper tags
+ * such as `<p>`, `<strong>`, `<b>`, `<em>`, `<i>` and handling inline closing tags / entities).
+ * Returns the exact start/end indices in `html` where the span should be placed while keeping
+ * HTML tag nesting valid.
+ */
+function locateHtmlSpanForPlainPrefix(
+  html: string,
+  targetPlain: string,
+):
+  | { readonly wrapStart: number; readonly wrapEnd: number; readonly matchedStart: number }
+  | undefined {
+  let cursor = 0;
+  // Skip leading inline/block wrapper opening tags (e.g. loose list `<p>` or leading `<strong>`)
+  const leadingTags: Array<{ readonly tag: string; readonly start: number; readonly end: number }> =
+    [];
+  while (cursor < html.length) {
+    const wsMatch = /^\s+/.exec(html.slice(cursor));
+    if (wsMatch !== null) {
+      cursor += wsMatch[0].length;
+      continue;
+    }
+    const openMatch = /^<(p|strong|b|em|i)\b[^>]*>/i.exec(html.slice(cursor));
+    if (openMatch !== null && openMatch[1] !== undefined) {
+      leadingTags.push({
+        tag: openMatch[1].toLowerCase(),
+        start: cursor,
+        end: cursor + openMatch[0].length,
+      });
+      cursor += openMatch[0].length;
+      continue;
+    }
+    break;
+  }
+
+  const matchedStart = cursor;
+  let plainIdx = 0;
+  const openStack: Array<{ readonly tag: string; readonly start: number }> = leadingTags.map(
+    (t) => ({ tag: t.tag, start: t.start }),
+  );
+  let earliestClosedLeadingStart: number | undefined;
+
+  while (cursor < html.length && plainIdx < targetPlain.length) {
+    if (html[cursor] === "<") {
+      const closeTag = /^<\/([a-z0-9]+)\s*>/i.exec(html.slice(cursor));
+      if (closeTag !== null && closeTag[1] !== undefined) {
+        const tagName = closeTag[1].toLowerCase();
+        const topIdx = openStack.findLastIndex((entry) => entry.tag === tagName);
+        if (topIdx !== -1) {
+          const popped = openStack[topIdx];
+          openStack.splice(topIdx, 1);
+          if (popped !== undefined && popped.start < matchedStart) {
+            if (
+              earliestClosedLeadingStart === undefined ||
+              popped.start < earliestClosedLeadingStart
+            ) {
+              earliestClosedLeadingStart = popped.start;
+            }
+          }
+        }
+        cursor += closeTag[0].length;
+        continue;
+      }
+      const openTag = /^<([a-z0-9]+)\b[^>]*>/i.exec(html.slice(cursor));
+      if (openTag !== null && openTag[1] !== undefined) {
+        if (!openTag[0].endsWith("/>")) {
+          openStack.push({ tag: openTag[1].toLowerCase(), start: cursor });
+        }
+        cursor += openTag[0].length;
+        continue;
+      }
+      return undefined;
+    }
+
+    if (html[cursor] === "&") {
+      const entMatch = /^&(?:amp|lt|gt|quot|#39|nbsp);/i.exec(html.slice(cursor));
+      if (entMatch !== null) {
+        const decoded = decodeBasicEntities(entMatch[0]);
+        if (targetPlain.slice(plainIdx, plainIdx + decoded.length) !== decoded) {
+          return undefined;
+        }
+        plainIdx += decoded.length;
+        cursor += entMatch[0].length;
+        continue;
+      }
+    }
+
+    if (html[cursor] !== targetPlain[plainIdx]) {
+      return undefined;
+    }
+    plainIdx += 1;
+    cursor += 1;
+  }
+
+  if (plainIdx !== targetPlain.length) {
+    return undefined;
+  }
+
+  // If an inline tag opened AFTER matchedStart is still open at wrapEnd, we cannot safely wrap
+  if (openStack.some((entry) => entry.start >= matchedStart)) {
+    return undefined;
+  }
+
+  const wrapStart = earliestClosedLeadingStart ?? matchedStart;
+  return { wrapStart, wrapEnd: cursor, matchedStart };
+}
+
+function hasBalancedHtmlTags(fragment: string): boolean {
+  const stack: string[] = [];
+  for (const match of fragment.matchAll(/<(\/?)([a-z0-9]+)\b[^>]*>/gi)) {
+    const isClose = match[1] === "/";
+    const tag = (match[2] ?? "").toLowerCase();
+    if (match[0].endsWith("/>")) {
+      continue;
+    }
+    if (!isClose) {
+      stack.push(tag);
+    } else if (stack[stack.length - 1] === tag) {
+      stack.pop();
+    } else {
+      return false;
+    }
+  }
+  return stack.length === 0;
+}
+
 /**
  * Enhances the inner HTML of an ingredient `<li>` element while preserving inline links/emphasis
  * in the remainder text and keeping `1x + Original` byte-for-byte identical to the original text.
@@ -348,23 +495,30 @@ export function annotateIngredientListItemHtml(innerHtml: string): {
     return { annotatedHtml: innerHtml };
   }
 
-  // Locate rawPrefix + rawMatchedText at the start of innerHtml (when plain prefix matches)
-  const expectedStart = `${parsed.rawPrefix}${parsed.rawMatchedText}`;
-  const trimmedHtml = innerHtml.trimStart();
-  if (
-    !trimmedHtml.startsWith(escapeHtml(expectedStart)) &&
-    !trimmedHtml.startsWith(expectedStart)
-  ) {
+  const prefixLoc =
+    parsed.rawPrefix !== "" ? locateHtmlSpanForPlainPrefix(innerHtml, parsed.rawPrefix) : undefined;
+  const fullTarget = `${parsed.rawPrefix}${parsed.rawMatchedText}`;
+  const fullLoc = locateHtmlSpanForPlainPrefix(innerHtml, fullTarget);
+  if (fullLoc === undefined) {
     return { annotatedHtml: innerHtml };
   }
 
-  const matchedHtmlPrefix = trimmedHtml.startsWith(escapeHtml(expectedStart))
-    ? escapeHtml(expectedStart)
-    : expectedStart;
+  const qtyStart =
+    prefixLoc !== undefined && prefixLoc.wrapEnd >= fullLoc.wrapStart
+      ? prefixLoc.wrapEnd
+      : fullLoc.wrapStart;
+  const qtyEnd = fullLoc.wrapEnd;
+  if (qtyStart > qtyEnd) {
+    return { annotatedHtml: innerHtml };
+  }
 
-  const prefixHtml = escapeHtml(parsed.rawPrefix);
-  const qtyHtml = escapeHtml(parsed.rawMatchedText);
-  let remainderHtml = trimmedHtml.slice(matchedHtmlPrefix.length);
+  const qtyInnerHtml = innerHtml.slice(qtyStart, qtyEnd);
+  if (!hasBalancedHtmlTags(qtyInnerHtml)) {
+    return { annotatedHtml: innerHtml };
+  }
+
+  const beforeQty = innerHtml.slice(0, qtyStart);
+  let remainderHtml = innerHtml.slice(qtyEnd);
 
   if (parsed.parentheticalAlt !== undefined) {
     const escapedParen = escapeHtml(parsed.parentheticalAlt);
@@ -398,7 +552,7 @@ export function annotateIngredientListItemHtml(innerHtml: string): {
   }
 
   return {
-    annotatedHtml: `${prefixHtml}<span ${attrs.join(" ")}>${qtyHtml}</span>${remainderHtml}`,
+    annotatedHtml: `${beforeQty}<span ${attrs.join(" ")}>${qtyInnerHtml}</span>${remainderHtml}`,
     parsed,
   };
 }

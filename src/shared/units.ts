@@ -104,6 +104,13 @@ export function formatMixedFraction(value: number): string {
   const remainder = value - whole;
 
   if (remainder < 0.04) {
+    if (whole === 0) {
+      if (value < 0.005) {
+        return "< 0.01";
+      }
+      const roundedSmall = Math.round(value * 100) / 100;
+      return String(roundedSmall).replace(/\.0+$/, "");
+    }
     return String(whole);
   }
   if (remainder > 0.96) {
@@ -148,11 +155,13 @@ export function formatMetricNumber(value: number, roundKitchenGrams = false): st
 }
 
 const UNIT_ALIASES: ReadonlyArray<readonly [RegExp, CanonicalUnit]> = [
-  [/^(?:teaspoons?|tsps?|tl|teelöffel|colher(?:es)?\s+de\s+chá)$/iu, "tsp"],
-  [/^(?:tablespoons?|tbsps?|tbs?|tb|T|el|esslöffel|colher(?:es)?\s+de\s+sopa)$/u, "tbsp"],
-  [/^(?:tbsp|tbs|tb)$/iu, "tbsp"],
+  [/^(?:teaspoons?|tsps?|tl|teelöffel|colher(?:es)?\s+(?:de\s+chá|\(chá\)))$/iu, "tsp"],
+  [
+    /^(?:tablespoons?|tbsps?|tbs?|tb|el|esslöffel|colher(?:es)?\s+(?:de\s+sopa|\(sopa\)))$/iu,
+    "tbsp",
+  ],
   [/^(?:fluid\s+ounces?|fl\.?\s*oz\.?)$/iu, "fl_oz"],
-  [/^(?:cups?|c\.?|xícara(?:s)?(?:\s+de\s+chá)?)$/iu, "cup"],
+  [/^(?:cups?|c\.?|tassen?|xícara(?:s)?(?:\s+de\s+chá)?)$/iu, "cup"],
   [/^(?:pints?|pt\.?)$/iu, "pint"],
   [/^(?:quarts?|qt\.?)$/iu, "quart"],
   [/^(?:liters?|litres?|l)$/iu, "liter"],
@@ -160,12 +169,18 @@ const UNIT_ALIASES: ReadonlyArray<readonly [RegExp, CanonicalUnit]> = [
   [/^(?:grams?|gramm|gramas?|g)$/iu, "g"],
   [/^(?:kilograms?|kilogramm|quilos?|kg)$/iu, "kg"],
   [/^(?:ounces?|oz\.?)$/iu, "oz"],
-  [/^(?:pounds?|lbs?\.?)$/iu, "lb"],
-  [/^(?:sticks?)$/iu, "stick"],
-  [/^(?:cans?\s+(?:of\s+)?(?:sweetened\s+)?condensed\s+milk)$/iu, "can_condensed_milk"],
-  [/^(?:päckchen|packets?\s+(?:of\s+)?vanilla\s+sugar)$/iu, "packet_vanilla_sugar"],
+  [/^(?:pounds?|lbs?\.?|pfund|libras?)$/iu, "lb"],
+  [/^(?:sticks?|stangen?|tabletes?)$/iu, "stick"],
+  [
+    /^(?:cans?\s+(?:of\s+)?(?:sweetened\s+)?condensed\s+milk|latas?\s+de\s+leite\s+condensado)$/iu,
+    "can_condensed_milk",
+  ],
+  [
+    /^(?:päckchen\s+vanillezucker|packets?\s+(?:of\s+)?vanilla\s+sugar|sachês?\s+de\s+açúcar\s+(?:de\s+)?baunilha)$/iu,
+    "packet_vanilla_sugar",
+  ],
   [/^(?:pinch(?:es)?|prise(?:n)?|pitada(?:s)?)$/iu, "pinch"],
-  [/^(?:dash(?:es)?)$/iu, "dash"],
+  [/^(?:dash(?:es)?|spritzer)$/iu, "dash"],
   [/^(?:cloves?|zehen?|dentes?)$/iu, "clove"],
 ];
 
@@ -233,7 +248,7 @@ const UNIT_DISPLAY: Readonly<Record<Locale, Readonly<Record<CanonicalUnit, UnitL
     g: { singular: "g", plural: "g" },
     kg: { singular: "kg", plural: "kg" },
     oz: { singular: "oz", plural: "oz" },
-    lb: { singular: "lb", plural: "lb" },
+    lb: { singular: "Pfund", plural: "Pfund" },
     stick: { singular: "Stange", plural: "Stangen" },
     can_condensed_milk: {
       singular: "Dose Kondensmilch",
@@ -259,7 +274,7 @@ const UNIT_DISPLAY: Readonly<Record<Locale, Readonly<Record<CanonicalUnit, UnitL
     g: { singular: "g", plural: "g" },
     kg: { singular: "kg", plural: "kg" },
     oz: { singular: "oz", plural: "oz" },
-    lb: { singular: "lb", plural: "lb" },
+    lb: { singular: "libra", plural: "libras" },
     stick: { singular: "tablete", plural: "tabletes" },
     can_condensed_milk: {
       singular: "lata de leite condensado",
@@ -294,44 +309,64 @@ interface StapleDensityRule {
   readonly gramsPerCup: number;
 }
 
+function uWord(alternatives: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, "iu");
+}
+
 const STAPLE_DENSITY_RULES: readonly StapleDensityRule[] = [
   {
-    pattern:
-      /\b(?:powdered|confectioners'?|icing)\s+sugar\b|\bpuderzucker\b|\baçúcar\s+de\s+confeiteiro\b/iu,
+    pattern: uWord(
+      "(?:powdered|confectioners'?|icing)\\s+sugar|puderzucker|açúcar\\s+de\\s+confeiteiro",
+    ),
     gramsPerCup: 120,
   },
   {
-    pattern: /\bbrown\s+sugar\b|\bbrauner\s+zucker\b|\baçúcar\s+mascavo\b/iu,
+    pattern: uWord("brown\\s+sugar|brauner\\s+zucker|açúcar\\s+mascavo"),
     gramsPerCup: 213,
   },
   {
-    pattern: /\b(?:granulated\s+|white\s+|caster\s+)?sugar\b|\bzucker\b|\baçúcar\b/iu,
-    exclude: /\bvanilla\s+sugar\b|\bvanillezucker\b|\bcrystal\s+sugar\b/iu,
+    pattern: uWord("(?:granulated\\s+|white\\s+|caster\\s+)?sugar|zucker|açúcar"),
+    exclude: uWord(
+      "vanilla\\s+sugar|vanillezucker|vanillinzucker|açúcar\\s+(?:de\\s+)?baunilha|crystal\\s+sugar",
+    ),
     gramsPerCup: 200,
   },
   {
-    pattern:
-      /\b(?:all[- ]purpose\s+|wheat\s+|bread\s+|cake\s+|plain\s+)?flour\b|\bmehl\b|\bfarinha\s+de\s+trigo\b|\bfarinha\b/iu,
-    exclude: /\balmond\b|\bhazelnut\b|\bmandel/iu,
+    pattern: uWord(
+      "(?:all[- ]purpose\\s+|wheat\\s+|bread\\s+|cake\\s+|plain\\s+)?flour|mehl|farinha\\s+de\\s+trigo|farinha",
+    ),
+    exclude: uWord(
+      "almond|hazelnut|coconut|oat|rice|corn|tapioca|mandel|kokos|maisstärke|semmelbrösel|paniermehl|farinha\\s+de\\s+(?:rosca|amêndoas?|amendoa|tapioca|coco|aveia|arroz|milho|mandioca)",
+    ),
     gramsPerCup: 120,
   },
   {
-    pattern: /\b(?:rolled\s+|old[- ]fashioned\s+|quick\s+)?oats\b|\bhaferflocken\b|\baveia\b/iu,
+    pattern: uWord("(?:rolled\\s+|old[- ]fashioned\\s+|quick\\s+)?oats|haferflocken|aveia"),
     gramsPerCup: 90,
   },
   {
-    pattern: /\bcocoa(?:\s+powder)?\b|\bkakao(?:pulver)?\b|\bcacau\b/iu,
+    pattern: uWord("cocoa(?:\\s+powder)?|kakao(?:pulver)?|cacau"),
+    exclude: uWord("butter|kakaobutter|manteiga\\s+de\\s+cacau"),
     gramsPerCup: 85,
   },
   {
-    pattern: /\b(?:unsalted\s+|salted\s+|melted\s+|softened\s+)?butter\b|\bmanteiga\b/iu,
-    exclude: /\bpeanut\b|\balmond\b|\bapple\b|\bbutternut\b/iu,
+    pattern: uWord("(?:unsalted\\s+|salted\\s+|melted\\s+|softened\\s+)?butter|manteiga"),
+    exclude: uWord(
+      "peanut|almond|cashew|apple|cocoa|butternut|erdnuss|mandel|manteiga\\s+de\\s+(?:amendoim|cacau|amêndoas?)",
+    ),
     gramsPerCup: 227,
   },
 ];
 
-const KNOWN_LIQUID_PATTERN =
-  /\b(?:water|milk|buttermilk|cream|half\s+and\s+half|oil|olive\s+oil|vegetable\s+oil|wine|sekt|juice|broth|stock|vinegar|soy\s+sauce|wasser|milch|sahne|öl|olivenöl|wein|saft|brühe|água|leite|creme\s+de\s+leite|óleo|azeite|vinho|suco|caldo)\b/iu;
+const KNOWN_LIQUID_PATTERN = uWord(
+  "water|milk|buttermilk|cream|half\\s+and\\s+half|oil|olive\\s+oil|vegetable\\s+oil|wine|sekt|juice|broth|stock|vinegar|soy\\s+sauce|wasser|milch|buttermilch|kokosmilch|sahne|öl|olivenöl|sonnenblumenöl|rapsöl|pflanzenöl|sesamöl|wein|weißwein|rotwein|saft|apfelsaft|zitronensaft|orangensaft|brühe|gemüsebrühe|hühnerbrühe|essig|sojasoße|água|leite|creme\\s+de\\s+leite|óleo|azeite|vinho|suco|caldo|vinagre|shoyu",
+);
+
+const CONDENSED_MILK_RE = uWord("condensed\\s+milk|kondensmilch|leite\\s+condensado");
+const VANILLA_SUGAR_RE = uWord(
+  "vanilla\\s+sugar|vanillezucker|vanillinzucker|açúcar\\s+(?:de\\s+)?baunilha",
+);
+const BUTTER_RE = uWord("butter|manteiga");
 
 export function lookupStapleGramsPerCup(itemText: string): number | undefined {
   const cleaned = itemText.trim();
@@ -347,7 +382,7 @@ export function lookupStapleGramsPerCup(itemText: string): number | undefined {
 }
 
 export function isKnownLiquid(itemText: string): boolean {
-  if (/\bcondensed\s+milk\b|\bkondensmilch\b|\bleite\s+condensado\b/iu.test(itemText)) {
+  if (CONDENSED_MILK_RE.test(itemText)) {
     return false;
   }
   return KNOWN_LIQUID_PATTERN.test(itemText);
@@ -465,14 +500,16 @@ export function formatScaledIngredientQuantity(options: {
           gMax !== undefined ? gMax / 1000 : undefined,
           (v) => formatMetricNumber(v, false),
         );
+        const hasCondensed = CONDENSED_MILK_RE.test(options.itemText);
+        const hasVanilla = VANILLA_SUGAR_RE.test(options.itemText);
         const suffix =
-          unit === "can_condensed_milk"
+          unit === "can_condensed_milk" && !hasCondensed
             ? locale === "de"
               ? " Kondensmilch"
               : locale === "pt-BR"
                 ? " de leite condensado"
                 : " condensed milk"
-            : unit === "packet_vanilla_sugar"
+            : unit === "packet_vanilla_sugar" && !hasVanilla
               ? locale === "de"
                 ? " Vanillezucker"
                 : locale === "pt-BR"
@@ -488,14 +525,16 @@ export function formatScaledIngredientQuantity(options: {
       const numStr = formatRangeOrSingle(gMin, gMax, (v) =>
         formatMetricNumber(v, unit !== "g" && unit !== "packet_vanilla_sugar"),
       );
+      const hasCondensed = CONDENSED_MILK_RE.test(options.itemText);
+      const hasVanilla = VANILLA_SUGAR_RE.test(options.itemText);
       const suffix =
-        unit === "can_condensed_milk"
+        unit === "can_condensed_milk" && !hasCondensed
           ? locale === "de"
             ? " Kondensmilch"
             : locale === "pt-BR"
               ? " de leite condensado"
               : " condensed milk"
-          : unit === "packet_vanilla_sugar"
+          : unit === "packet_vanilla_sugar" && !hasVanilla
             ? locale === "de"
               ? " Vanillezucker"
               : locale === "pt-BR"
@@ -520,7 +559,7 @@ export function formatScaledIngredientQuantity(options: {
             mlMin / 1000,
             mlMax !== undefined ? mlMax / 1000 : undefined,
             (v) => formatMetricNumber(v, false),
-          )} ${formatUnitLabel("liter", mlMax ?? mlMin, locale)}`,
+          )} ${formatUnitLabel("liter", (mlMax ?? mlMin) / 1000, locale)}`,
           approximate: false,
           suppressParenthetical: true,
         };
@@ -565,7 +604,7 @@ export function formatScaledIngredientQuantity(options: {
               mlMin / 1000,
               mlMax !== undefined ? mlMax / 1000 : undefined,
               (v) => formatMetricNumber(v, false),
-            )} ${formatUnitLabel("liter", mlMax ?? mlMin, locale)}`,
+            )} ${formatUnitLabel("liter", (mlMax ?? mlMin) / 1000, locale)}`,
             approximate: false,
             suppressParenthetical: true,
           };
@@ -596,7 +635,7 @@ export function formatScaledIngredientQuantity(options: {
     const density = lookupStapleGramsPerCup(options.itemText);
     if (density !== undefined && gMin >= 15) {
       // Special-case butter into sticks or tbsp when clean, otherwise cups
-      if (/\bbutter\b|\bmanteiga\b/iu.test(options.itemText) && gMin <= 240) {
+      if (BUTTER_RE.test(options.itemText) && gMin <= 240) {
         const tbspMin = gMin / 14.175;
         const tbspMax = gMax !== undefined ? gMax / 14.175 : undefined;
         if (tbspMin < 6) {
@@ -660,8 +699,15 @@ export function formatScaledIngredientQuantity(options: {
   if (unit === "packet_vanilla_sugar") {
     const tspMin = scaledMin * 2;
     const tspMax = scaledMax !== undefined ? scaledMax * 2 : undefined;
+    const suffix = VANILLA_SUGAR_RE.test(options.itemText)
+      ? ""
+      : locale === "de"
+        ? " Vanillezucker"
+        : locale === "pt-BR"
+          ? " de açúcar baunilha"
+          : " vanilla sugar";
     return {
-      text: `~${formatRangeOrSingle(tspMin, tspMax, formatMixedFraction)} ${formatUnitLabel("tsp", tspMax ?? tspMin, locale)} vanilla sugar`,
+      text: `~${formatRangeOrSingle(tspMin, tspMax, formatMixedFraction)} ${formatUnitLabel("tsp", tspMax ?? tspMin, locale)}${suffix}`,
       approximate: true,
       suppressParenthetical: true,
     };

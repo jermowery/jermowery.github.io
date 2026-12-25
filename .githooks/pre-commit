@@ -11,16 +11,30 @@ if ! command -v bun >/dev/null 2>&1 && [ -d "$HOME/.nvm/versions/node" ]; then
   fi
 fi
 
-echo "Running Biome auto-fixes, TypeScript checks, build, and tests..."
-bun x biome check --write --no-errors-on-unmatched .
-git update-index --again 2>/dev/null || true
-bun run typecheck
-bun run build
-bun test
-if [ -f scripts/check-recipes.ts ]; then
-  bun run check:recipes
+STAGED_FILES="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [ -z "$STAGED_FILES" ]; then
+  exit 0
 fi
-if git diff --cached --name-only | grep -q '^android/'; then
+
+# Lint only staged JS/TS/JSON/CSS files so pre-commit stays fast and never rewrites unstaged files
+STAGED_CODE="$(printf '%s\n' "$STAGED_FILES" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|json|css)$' || true)"
+if [ -n "$STAGED_CODE" ]; then
+  echo "Running Biome check on staged files..."
+  printf '%s\n' "$STAGED_CODE" | xargs bun x biome check --no-errors-on-unmatched
+fi
+
+echo "Running TypeScript checks..."
+bun run typecheck
+
+if printf '%s\n' "$STAGED_FILES" | grep -qE '^(src|scripts|tests|content|static)/'; then
+  echo "Running fast unit tests and recipe validation..."
+  bun test tests/parser.test.ts tests/recipes.test.ts
+  if [ -f scripts/check-recipes.ts ]; then
+    bun run check:recipes
+  fi
+fi
+
+if printf '%s\n' "$STAGED_FILES" | grep -q '^android/'; then
   if [ -z "${JAVA_HOME:-}" ] && [ -d "$HOME/.local/jdks/temurin-21" ]; then
     export JAVA_HOME="$HOME/.local/jdks/temurin-21"
     export PATH="$JAVA_HOME/bin:$PATH"
@@ -29,6 +43,7 @@ if git diff --cached --name-only | grep -q '^android/'; then
     export ANDROID_HOME="$HOME/Android/Sdk"
     export PATH="$ANDROID_HOME/platform-tools:$PATH"
   fi
-  echo "Android files staged; running Gradle lint and unit tests..."
-  (cd android && ./gradlew --no-daemon lintDebug testDebugUnitTest)
+  echo "Android files staged; running Python syntax check and Gradle lint/unit tests..."
+  python3 -m py_compile android/scripts/*.py
+  bun run check:android
 fi

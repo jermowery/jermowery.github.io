@@ -4,6 +4,7 @@
     <string name="default_url" translatable="false">https://mowery.dev/?source=pwa</string>
     <string name="web_manifest_url" translatable="false">https://mowery.dev/manifest.webmanifest</string>
     <string name="asset_statements" translatable="false">[{\&quot;relation\&quot;: [\&quot;delegate_permission/common.handle_all_urls\&quot;], \&quot;target\&quot;: {\&quot;namespace\&quot;: \&quot;web\&quot;, \&quot;site\&quot;: \&quot;https://mowery.dev\&quot;}}]</string>
+    <string name="share_target" translatable="false">{\"action\":\"https://mowery.dev/?source=share\",\"method\":\"GET\",\"enctype\":\"application/x-www-form-urlencoded\",\"params\":{\"title\":\"title\",\"text\":\"text\"}}</string>
     <string name="shortcut_all_short">All</string>
     <string name="shortcut_all_long">All Recipes</string>
     <string name="shortcut_de_short">Deutsch</string>

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.0.0)'
+        description: 'Release version (e.g. 1.0.3)'
         required: true
-        default: '1.0.0'
+        default: '1.0.3'
       track:
         description: 'Google Play track'
         required: true
@@ -32,54 +32,83 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-android-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release-android:
     name: Build & Publish Recipes TWA
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-home-cache-cleanup: true
 
       - name: Resolve versionName and monotonic versionCode
         id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            TAG="v${{ github.event.inputs.version }}"
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            RAW_VER="$INPUT_VERSION"
           else
-            TAG="${GITHUB_REF_NAME}"
+            RAW_VER="${REF_NAME#v}"
           fi
-          VER="${TAG#v}"
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$VER"
-          PATCH="${PATCH%%-*}"
+          if [[ ! "$RAW_VER" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Error: Invalid SemVer version '$RAW_VER'" >&2
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          if (( 10#$MINOR >= 100 || 10#$PATCH >= 100 )); then
+            echo "Error: Minor and patch must be < 100 for monotonic versionCode scheme (got $RAW_VER)" >&2
+            exit 1
+          fi
+          TAG="v${RAW_VER}"
           CODE=$(( 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH ))
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version_name=$VER" >> "$GITHUB_OUTPUT"
-          echo "version_code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "Resolved $TAG -> versionName=$VER versionCode=$CODE"
+          {
+            echo "tag=$TAG"
+            echo "version_name=$RAW_VER"
+            echo "version_code=$CODE"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved $TAG -> versionName=$RAW_VER versionCode=$CODE"
 
-      - name: Decode upload keystore (if configured)
+      - name: Decode upload keystore
         id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [[ -n "$KEYSTORE_BASE64" ]]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/upload.jks"
-            echo "keystore_path=${RUNNER_TEMP}/upload.jks" >> "$GITHUB_OUTPUT"
-            echo "has_signing=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "Error: Signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are required for release builds." >&2
+            exit 1
           fi
+          KEYSTORE_FILE="${RUNNER_TEMP}/upload.jks"
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          {
+            echo "keystore_path=$KEYSTORE_FILE"
+            echo "has_signing=true"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Run Android lint, unit tests, and build release APK/AAB
         working-directory: android
@@ -88,28 +117,37 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
+          set -euo pipefail
           ./gradlew lintDebug testDebugUnitTest assembleRelease bundleRelease \
-            -PversionName="${{ steps.version.outputs.version_name }}" \
-            -PversionCode="${{ steps.version.outputs.version_code }}"
+            -PversionName="$VERSION_NAME" \
+            -PversionCode="$VERSION_CODE"
 
-      - name: Verify TWA Play Store compliance
-        run: python3 android/scripts/check-aab-compliance.py
+      - name: Verify signed TWA Play Store compliance
+        run: python3 android/scripts/check-aab-compliance.py --require-signed
 
       - name: Stage release artifacts and SHA-256 checksums
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
+          set -euo pipefail
           mkdir -p release-dist
-          VER="${{ steps.version.outputs.version_name }}"
-          cp android/app/build/outputs/bundle/release/app-release.aab "release-dist/recipes-${VER}.aab"
+          cp android/app/build/outputs/bundle/release/app-release.aab "release-dist/recipes-${VERSION_NAME}.aab"
           APK_SRC="$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)"
-          cp "$APK_SRC" "release-dist/recipes-${VER}.apk"
-          if [[ -f android/app/build/outputs/mapping/release/mapping.txt ]]; then
-            cp android/app/build/outputs/mapping/release/mapping.txt "release-dist/recipes-${VER}-mapping.txt"
+          if [[ -z "$APK_SRC" ]]; then
+            echo "Error: No release APK found" >&2
+            exit 1
           fi
-          (cd release-dist && sha256sum * > SHA256SUMS.txt)
+          cp "$APK_SRC" "release-dist/recipes-${VERSION_NAME}.apk"
+          if [[ -f android/app/build/outputs/mapping/release/mapping.txt ]]; then
+            cp android/app/build/outputs/mapping/release/mapping.txt "release-dist/recipes-${VERSION_NAME}-mapping.txt"
+          fi
+          (cd release-dist && sha256sum -- * > SHA256SUMS.txt)
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: Recipes ${{ steps.version.outputs.tag }}
@@ -122,18 +160,26 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
+          set -euo pipefail
           if [[ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]]; then
-            printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "${RUNNER_TEMP}/play-sa.json"
-            echo "has_play_sa=true" >> "$GITHUB_OUTPUT"
+            PLAY_SA_FILE="${RUNNER_TEMP}/play-sa.json"
+            umask 077
+            printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$PLAY_SA_FILE"
+            chmod 600 "$PLAY_SA_FILE"
+            {
+              echo "play_sa_path=$PLAY_SA_FILE"
+              echo "has_play_sa=true"
+            } >> "$GITHUB_OUTPUT"
           else
             echo "has_play_sa=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload AAB and release notes to Google Play
+        id: play_upload
         if: steps.signing.outputs.has_signing == 'true' && steps.play_auth.outputs.has_play_sa == 'true'
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
-          serviceAccountJson: ${{ runner.temp }}/play-sa.json
+          serviceAccountJson: ${{ steps.play_auth.outputs.play_sa_path }}
           packageName: dev.mowery.recipes
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
           mappingFile: android/app/build/outputs/mapping/release/mapping.txt
@@ -142,5 +188,11 @@ jobs:
           status: ${{ github.event.inputs.status || 'completed' }}
 
       - name: Sync Play Store listing text and graphics (en-US, de-DE, pt-BR)
-        if: steps.signing.outputs.has_signing == 'true' && steps.play_auth.outputs.has_play_sa == 'true'
-        run: python3 android/scripts/sync-play-listing.py "${{ runner.temp }}/play-sa.json"
+        if: steps.play_upload.outcome == 'success'
+        env:
+          PLAY_SA_PATH: ${{ steps.play_auth.outputs.play_sa_path }}
+        run: python3 android/scripts/sync-play-listing.py "$PLAY_SA_PATH"
+
+      - name: Clean up temporary credentials
+        if: always()
+        run: rm -f -- "${RUNNER_TEMP}/upload.jks" "${RUNNER_TEMP}/play-sa.json"

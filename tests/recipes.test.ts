@@ -200,7 +200,32 @@ describe("migrated recipe catalog & full static build", () => {
 
     const enOfflineJson = JSON.parse(
       readFileSync(join(distDir, "recipes-offline.en.json"), "utf8"),
-    ) as { recipes: unknown[] };
+    ) as { buildHash: string; recipes: unknown[] };
     expect(enOfflineJson.recipes.length).toBe(stats.recipeCount);
+    expect(enOfflineJson.buildHash).toBe(stats.buildHash);
+
+    // Verify SW warm URLs do not double-fetch combined /recipes-offline.json alongside per-locale bundles
+    const swJs = readFileSync(join(distDir, "sw.js"), "utf8");
+    expect(swJs).toContain("/recipes-offline.en.json");
+    expect(swJs).not.toContain('"/recipes-offline.json"');
+
+    // Verify template hooks: no hardcoded data-theme on <html>, .search-field-wrap, data-author/tags, localized DE/PT tags
+    expect(homeHtml).not.toMatch(/<html[^>]*\bdata-theme="light"/);
+    expect(homeHtml).toContain('class="search-field-wrap"');
+    expect(homeHtml).toContain('data-author="');
+    expect(homeHtml).toContain('data-tag-labels="');
+
+    const deHomeHtml = readFileSync(join(distDir, "de", "index.html"), "utf8");
+    expect(deHomeHtml).toContain("Abendessen");
+    const ptHomeHtml = readFileSync(join(distDir, "pt-br", "index.html"), "utf8");
+    expect(ptHomeHtml).toContain("Jantar");
+  }, 25_000);
+
+  test("buildSite does not mutate tracked static/manifest.webmanifest", async () => {
+    const manifestPath = join(projectRoot, "static", "manifest.webmanifest");
+    const beforeBytes = readFileSync(manifestPath);
+    await buildSite(projectRoot);
+    const afterBytes = readFileSync(manifestPath);
+    expect(Buffer.compare(beforeBytes, afterBytes)).toBe(0);
   }, 25_000);
 });

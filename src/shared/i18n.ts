@@ -1,4 +1,4 @@
-import type { Locale } from "./types.ts";
+import type { Locale, TempUnit, UnitSystem } from "./types.ts";
 
 export interface UiStrings {
   readonly siteTitle: string;
@@ -34,8 +34,11 @@ export interface UiStrings {
   readonly unitOriginal: string;
   readonly unitUs: string;
   readonly unitMetric: string;
+  readonly unitSystemNames: Readonly<Record<UnitSystem, string>>;
   readonly tempLabel: string;
   readonly tempOriginal: string;
+  readonly tempUnitChanged: (unit: TempUnit) => string;
+  readonly clearTagFilter: string;
   readonly wakeLockLabel: string;
   readonly copyIngredients: string;
   readonly ingredientsCopied: string;
@@ -44,6 +47,9 @@ export interface UiStrings {
   readonly startTimerLabel: (durationLabel: string) => string;
   readonly timerPause: string;
   readonly timerResume: string;
+  readonly timerReset: string;
+  readonly timerMinimize: string;
+  readonly timerExpand: string;
   readonly timerAddMinute: string;
   readonly timerAddMinuteLabel: string;
   readonly timerDismissLabel: (label: string) => string;
@@ -113,7 +119,7 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     themeLight: "Light",
     themeDark: "Dark",
     themeStatusAnnouncement: (mode) => `Color theme set to ${mode}.`,
-    searchPlaceholder: "Search recipes, ingredients, or authors...",
+    searchPlaceholder: "Search recipes...",
     searchSubmit: "Search",
     searchClear: "Clear search",
     searchSuggestionsLabel: "Search suggestions",
@@ -132,8 +138,20 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     unitOriginal: "As Written",
     unitUs: "US",
     unitMetric: "Metric",
+    unitSystemNames: {
+      original: "As Written",
+      us: "US",
+      metric: "Metric",
+    },
     tempLabel: "Oven",
     tempOriginal: "Auto",
+    tempUnitChanged: (unit) =>
+      unit === "F"
+        ? "Oven temperatures set to °F."
+        : unit === "C"
+          ? "Oven temperatures set to °C."
+          : "Oven temperatures set to original.",
+    clearTagFilter: "Clear category filter",
     wakeLockLabel: "Keep Awake",
     copyIngredients: "Copy ingredients",
     ingredientsCopied: "Ingredients copied to clipboard.",
@@ -142,6 +160,9 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     startTimerLabel: (d) => `Start ${d} timer`,
     timerPause: "Pause",
     timerResume: "Resume",
+    timerReset: "Reset",
+    timerMinimize: "Minimize timers",
+    timerExpand: "Expand timers",
     timerAddMinute: "+1 min",
     timerAddMinuteLabel: "Add 1 minute",
     timerDismissLabel: (label) => `Dismiss ${label} timer`,
@@ -211,7 +232,7 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     themeLight: "Hell",
     themeDark: "Dunkel",
     themeStatusAnnouncement: (mode) => `Farbschema auf ${mode} gesetzt.`,
-    searchPlaceholder: "Rezepte, Zutaten oder Autoren suchen...",
+    searchPlaceholder: "Rezepte suchen...",
     searchSubmit: "Suchen",
     searchClear: "Suche löschen",
     searchSuggestionsLabel: "Suchvorschläge",
@@ -230,8 +251,20 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     unitOriginal: "Original",
     unitUs: "US",
     unitMetric: "Metrisch",
+    unitSystemNames: {
+      original: "Original",
+      us: "US",
+      metric: "Metrisch",
+    },
     tempLabel: "Ofen",
     tempOriginal: "Auto",
+    tempUnitChanged: (unit) =>
+      unit === "F"
+        ? "Ofentemperaturen auf °F gesetzt."
+        : unit === "C"
+          ? "Ofentemperaturen auf °C gesetzt."
+          : "Ofentemperaturen auf Original gesetzt.",
+    clearTagFilter: "Kategoriefilter löschen",
     wakeLockLabel: "Display wach",
     copyIngredients: "Zutaten kopieren",
     ingredientsCopied: "Zutaten in die Zwischenablage kopiert.",
@@ -240,6 +273,9 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     startTimerLabel: (d) => `Timer für ${d} starten`,
     timerPause: "Pause",
     timerResume: "Weiter",
+    timerReset: "Zurücksetzen",
+    timerMinimize: "Timer minimieren",
+    timerExpand: "Timer erweitern",
     timerAddMinute: "+1 Min.",
     timerAddMinuteLabel: "1 Minute hinzufügen",
     timerDismissLabel: (label) => `Timer ${label} schließen`,
@@ -309,7 +345,7 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     themeLight: "Claro",
     themeDark: "Escuro",
     themeStatusAnnouncement: (mode) => `Tema de cores definido para ${mode}.`,
-    searchPlaceholder: "Buscar receitas, ingredientes ou autores...",
+    searchPlaceholder: "Buscar receitas...",
     searchSubmit: "Buscar",
     searchClear: "Limpar busca",
     searchSuggestionsLabel: "Sugestões de busca",
@@ -328,8 +364,20 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     unitOriginal: "Original",
     unitUs: "EUA",
     unitMetric: "Métrico",
+    unitSystemNames: {
+      original: "Original",
+      us: "EUA",
+      metric: "Métrico",
+    },
     tempLabel: "Forno",
     tempOriginal: "Auto",
+    tempUnitChanged: (unit) =>
+      unit === "F"
+        ? "Temperaturas do forno em °F."
+        : unit === "C"
+          ? "Temperaturas do forno em °C."
+          : "Temperaturas do forno no original.",
+    clearTagFilter: "Limpar filtro de categoria",
     wakeLockLabel: "Tela acesa",
     copyIngredients: "Copiar ingredientes",
     ingredientsCopied: "Ingredientes copiados para a área de transferência.",
@@ -338,6 +386,9 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
     startTimerLabel: (d) => `Iniciar timer de ${d}`,
     timerPause: "Pausar",
     timerResume: "Retomar",
+    timerReset: "Reiniciar",
+    timerMinimize: "Minimizar timers",
+    timerExpand: "Expandir timers",
     timerAddMinute: "+1 min",
     timerAddMinuteLabel: "Adicionar 1 minuto",
     timerDismissLabel: (label) => `Fechar timer ${label}`,
@@ -433,4 +484,66 @@ export function normalizeSearchText(value: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "");
+}
+
+const TAG_LABELS: Readonly<Record<Locale, Readonly<Record<string, string>>>> = {
+  en: {
+    bread: "bread",
+    breakfast: "breakfast",
+    cookies: "cookies",
+    dessert: "dessert",
+    dinner: "dinner",
+    drink: "drink",
+    family: "family",
+    lunch: "lunch",
+    pasta: "pasta",
+    pie: "pie",
+    sauce: "sauce",
+    snack: "snack",
+    soup: "soup",
+    stollen: "stollen",
+    unfinished: "unfinished",
+    zucchini: "zucchini",
+  },
+  de: {
+    bread: "Brot",
+    breakfast: "Frühstück",
+    cookies: "Kekse",
+    dessert: "Dessert",
+    dinner: "Abendessen",
+    drink: "Getränk",
+    family: "Familie",
+    lunch: "Mittagessen",
+    pasta: "Pasta",
+    pie: "Kuchen",
+    sauce: "Soße",
+    snack: "Snack",
+    soup: "Suppe",
+    stollen: "Stollen",
+    unfinished: "Unfertig",
+    zucchini: "Zucchini",
+  },
+  "pt-BR": {
+    bread: "Pão",
+    breakfast: "Café da manhã",
+    cookies: "Biscoitos",
+    dessert: "Sobremesa",
+    dinner: "Jantar",
+    drink: "Bebida",
+    family: "Família",
+    lunch: "Almoço",
+    pasta: "Massa",
+    pie: "Torta",
+    sauce: "Molho",
+    snack: "Lanche",
+    soup: "Sopa",
+    stollen: "Stollen",
+    unfinished: "Em andamento",
+    zucchini: "Abobrinha",
+  },
+};
+
+export function localizeTagLabel(tag: string, locale: Locale): string {
+  const key = slugifyTag(tag);
+  return TAG_LABELS[locale][key] ?? tag;
 }

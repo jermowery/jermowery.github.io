@@ -20,8 +20,8 @@
     "path": "~/.android/keyrings/mowery-recipes-upload.jks",
     "alias": "recipes"
   },
-  "appVersionName": "1.0.1",
-  "appVersionCode": 10001,
+  "appVersionName": "1.0.2",
+  "appVersionCode": 10002,
   "shortcuts": [
     {
       "name": "All Recipes",
@@ -69,6 +69,15 @@
   "retainedBundles": [],
   "protocolHandlers": [],
   "fileHandlers": [],
+  "shareTarget": {
+    "action": "https://mowery.dev/?source=share",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text"
+    }
+  },
   "launchHandlerClientMode": "navigate-existing",
-  "appVersion": "1.0.1"
+  "appVersion": "1.0.2"
 }

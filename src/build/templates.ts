@@ -1,7 +1,10 @@
+import { estimateIsoTotalTime } from "../shared/durations.ts";
 import {
   UI_STRINGS,
   homeUrl,
+  localizeTagLabel,
   manifestUrl,
+  normalizeSearchText,
   privacyUrl,
   recipeUrl,
   slugifyTag,
@@ -63,44 +66,12 @@ export interface AssetManifestPaths {
   readonly jsPath: string;
 }
 
-function estimateIsoTotalTime(instructions: readonly string[]): string | undefined {
-  const regex =
-    /\b(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|—|to|bis|a)\s*(\d+(?:[.,]\d+)?))?\s*(hours?|hrs?|stunden?|std\.?|horas?|minutes?|mins?|min\.?|minuten?|minutos?)\b/giu;
-  let totalMinutes = 0;
-
-  for (const step of instructions) {
-    for (const match of step.matchAll(regex)) {
-      const first = Number.parseFloat((match[1] ?? "").replace(",", "."));
-      const second =
-        match[2] !== undefined ? Number.parseFloat(match[2].replace(",", ".")) : undefined;
-      const unitRaw = (match[3] ?? "").toLowerCase();
-      if (!Number.isFinite(first) || first <= 0) {
-        continue;
-      }
-      const avg =
-        second !== undefined && Number.isFinite(second) && second >= first
-          ? (first + second) / 2
-          : first;
-      const mins = /^(?:h|std)/i.test(unitRaw) ? avg * 60 : avg;
-      if (mins > 0 && mins <= 720) {
-        totalMinutes += mins;
-      }
-    }
-  }
-
-  const rounded = Math.round(totalMinutes);
-  if (rounded < 1 || rounded > 1440) {
-    return undefined;
-  }
-  const hrs = Math.floor(rounded / 60);
-  const remMins = rounded % 60;
-  if (hrs > 0 && remMins > 0) {
-    return `PT${hrs}H${remMins}M`;
-  }
-  if (hrs > 0) {
-    return `PT${hrs}H`;
-  }
-  return `PT${remMins}M`;
+export function escapeJsonForScriptTag(json: string): string {
+  return json
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
 }
 
 export function buildRecipeSchemaJsonLd(recipe: LoadedLocaleRecipe, ogImageUrl: string): string {
@@ -156,7 +127,7 @@ export function buildRecipeSchemaJsonLd(recipe: LoadedLocaleRecipe, ogImageUrl: 
     }
   }
 
-  return JSON.stringify(schema).replaceAll("</script>", "<\\/script>");
+  return escapeJsonForScriptTag(JSON.stringify(schema));
 }
 
 interface PageShellOptions {
@@ -221,7 +192,7 @@ export function renderPageShell(opts: PageShellOptions): string {
   }).join("");
 
   return `<!DOCTYPE html>
-<html lang="${strings.htmlLang}" data-locale="${opts.locale}" data-theme-mode="system" data-theme="light">
+<html lang="${strings.htmlLang}" data-locale="${opts.locale}" data-theme-mode="system">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -299,8 +270,10 @@ export function renderPageShell(opts: PageShellOptions): string {
               <circle cx="11" cy="11" r="7"></circle>
               <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
             </svg>
-            <input id="recipe-search-input" class="search-input" type="text" inputmode="search" enterkeyhint="search" name="query" placeholder="${escapeHtml(strings.searchPlaceholder)}" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nav-search-results" />
-            <button id="recipe-search-clear" class="search-clear-btn" type="button" aria-label="${escapeHtml(strings.searchClear)}" hidden>×</button>
+            <div class="search-field-wrap">
+              <input id="recipe-search-input" class="search-input" type="text" inputmode="search" enterkeyhint="search" name="query" placeholder="${escapeHtml(strings.searchPlaceholder)}" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nav-search-results" />
+              <button id="recipe-search-clear" class="search-clear-btn" type="button" aria-label="${escapeHtml(strings.searchClear)}" hidden>×</button>
+            </div>
             <button id="recipe-search-submit" class="search-submit-btn" type="submit">${escapeHtml(strings.searchSubmit)}</button>
           </div>
         </form>
@@ -403,22 +376,25 @@ export function renderCatalogPage(options: {
   readonly assets?: AssetManifestPaths;
 }): string {
   const strings = UI_STRINGS[options.locale];
-  const heading =
+  const localizedActiveTag =
     options.activeTagDisplay !== undefined
-      ? `${options.activeTagDisplay.charAt(0).toUpperCase()}${options.activeTagDisplay.slice(1)}`
+      ? localizeTagLabel(options.activeTagDisplay, options.locale)
+      : undefined;
+  const heading =
+    localizedActiveTag !== undefined
+      ? `${localizedActiveTag.charAt(0).toUpperCase()}${localizedActiveTag.slice(1)}`
       : strings.siteTitle;
 
   const pageTitle =
-    options.activeTagDisplay !== undefined
-      ? `${heading} · ${strings.siteTitle}`
-      : strings.siteTitle;
+    localizedActiveTag !== undefined ? `${heading} · ${strings.siteTitle}` : strings.siteTitle;
 
   const allChipActive = options.activeTagSlug === "all";
   const tagChipsHtml = [
     `<a class="filter-chip${allChipActive ? " is-active" : ""}" href="${escapeHtml(homeUrl(options.locale))}" data-filter-tag="all"${allChipActive ? ' aria-current="page"' : ""}><span>${escapeHtml(strings.allRecipes)}</span><span class="chip-count">${options.recipes.length}</span></a>`,
     ...options.tags.map((t) => {
       const isSelected = t.slug === options.activeTagSlug;
-      return `<a class="filter-chip${isSelected ? " is-active" : ""}" href="${escapeHtml(tagUrl(t.slug, options.locale))}" data-filter-tag="${escapeHtml(t.slug)}"${isSelected ? ' aria-current="page"' : ""}><span>${escapeHtml(t.tag)}</span><span class="chip-count">${t.count}</span></a>`;
+      const label = localizeTagLabel(t.tag, options.locale);
+      return `<a class="filter-chip${isSelected ? " is-active" : ""}" href="${escapeHtml(tagUrl(t.slug, options.locale))}" data-filter-tag="${escapeHtml(t.slug)}"${isSelected ? ' aria-current="page"' : ""}><span>${escapeHtml(label)}</span><span class="chip-count">${t.count}</span></a>`;
     }),
   ].join("\n        ");
 
@@ -436,7 +412,13 @@ export function renderCatalogPage(options: {
         options.activeTagSlug !== "all" && !cardTagSlugs.includes(options.activeTagSlug)
           ? " hidden"
           : "";
-      const primaryCategory = recipe.frontmatter.tags[0] ?? "recipe";
+      const primaryCategory = localizeTagLabel(
+        recipe.frontmatter.tags[0] ?? "recipe",
+        options.locale,
+      );
+      const localizedTagLabels = recipe.frontmatter.tags.map((t) =>
+        localizeTagLabel(t, options.locale),
+      );
       const variant = recipe.heroImageVariant;
       const cardImgSrc = variant?.thumbUrl ?? recipe.heroImage;
       const dimAttrs =
@@ -463,23 +445,22 @@ export function renderCatalogPage(options: {
           ? `<div class="card-media img-placeholder"${lqipStyle}><img src="${escapeHtml(cardImgSrc)}" alt=""${dimAttrs}${srcsetAttrs} ${loadAttrs} /></div>`
           : `<div class="card-typographic-banner" aria-hidden="true"><span class="banner-category">${escapeHtml(primaryCategory)}</span><span class="banner-ornament">✦</span></div>`;
 
-      const tagPills = recipe.frontmatter.tags
+      const tagPills = localizedTagLabels
         .slice(0, 3)
-        .map((t) => `<span class="card-tag-chip">${escapeHtml(t)}</span>`)
+        .map((label) => `<span class="card-tag-chip">${escapeHtml(label)}</span>`)
         .join("");
 
-      const inlinePreviewSearch = [
-        recipe.frontmatter.title,
-        recipe.frontmatter.author ?? "",
-        recipe.frontmatter.tags.join(" "),
-        recipe.description,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/\p{Diacritic}/gu, "");
+      const inlinePreviewSearch = normalizeSearchText(
+        [
+          recipe.frontmatter.title,
+          recipe.frontmatter.author ?? "",
+          recipe.frontmatter.tags.join(" "),
+          localizedTagLabels.join(" "),
+          recipe.description,
+        ].join(" "),
+      );
 
-      return `<article class="recipe-card" data-recipe-card data-slug="${escapeHtml(recipe.slug)}" data-tags="${escapeHtml(cardTagSlugs.join(","))}" data-search="${escapeHtml(inlinePreviewSearch)}"${hiddenAttr}>
+      return `<article class="recipe-card" data-recipe-card data-slug="${escapeHtml(recipe.slug)}" data-author="${escapeHtml(recipe.frontmatter.author ?? "")}" data-tags="${escapeHtml(cardTagSlugs.join(","))}" data-tag-labels="${escapeHtml(JSON.stringify(localizedTagLabels))}" data-search="${escapeHtml(inlinePreviewSearch)}"${hiddenAttr}>
           <a class="recipe-card-link" href="${escapeHtml(recipe.url)}">
             ${mediaHtml}
             <div class="recipe-card-body">
@@ -527,6 +508,7 @@ export function renderRecipeDetailPage(options: {
   readonly locale: Locale;
   readonly ogImagePath: string;
   readonly assets?: AssetManifestPaths;
+  readonly preSplitBodyHtml?: string;
 }): string {
   const { group, locale, ogImagePath } = options;
   const recipe = group.byLocale[locale];
@@ -539,10 +521,10 @@ export function renderRecipeDetailPage(options: {
   };
 
   const tagsHtml = recipe.frontmatter.tags
-    .map(
-      (t) =>
-        `<a class="tag-pill" href="${escapeHtml(tagUrl(slugifyTag(t), locale))}">${escapeHtml(t)}</a>`,
-    )
+    .map((t) => {
+      const label = localizeTagLabel(t, locale);
+      return `<a class="tag-pill" href="${escapeHtml(tagUrl(slugifyTag(t), locale))}">${escapeHtml(label)}</a>`;
+    })
     .join("");
 
   let provenanceHtml = "";
@@ -567,7 +549,8 @@ export function renderRecipeDetailPage(options: {
   }
 
   const heroAlreadyInline =
-    recipe.heroImage !== undefined && recipe.htmlBody.includes(`src="${recipe.heroImage}"`);
+    recipe.heroImage !== undefined &&
+    recipe.htmlBody.includes(`src="${escapeHtml(recipe.heroImage)}"`);
   const heroVariant = recipe.heroImageVariant;
   const heroDimAttrs =
     heroVariant !== undefined
@@ -592,11 +575,11 @@ export function renderRecipeDetailPage(options: {
     recipe.frontmatter.servings !== undefined
       ? `<div class="servings-stepper">
           <label class="toolbar-label" for="servings-input">${escapeHtml(strings.servingsLabel)}</label>
-          <input id="servings-input" class="servings-input" type="number" min="0.5" step="0.5" value="${recipe.frontmatter.servings}" />
+          <input id="servings-input" class="servings-input" type="number" min="0.5" max="200" step="0.5" value="${recipe.frontmatter.servings}" />
         </div>`
       : "";
 
-  const bodyColumnsHtml = splitRecipeHtmlColumns(recipe.htmlBody);
+  const bodyColumnsHtml = options.preSplitBodyHtml ?? splitRecipeHtmlColumns(recipe.htmlBody);
 
   const bodyHtml = `
     <article class="recipe-page container">
@@ -778,32 +761,32 @@ export function renderSitemapXml(groups: readonly LoadedRecipeGroup[]): string {
 
   const homeAlts = LOCALES.map(
     (loc) =>
-      `    <xhtml:link rel="alternate" hreflang="${UI_STRINGS[loc].htmlLang}" href="${SITE_ORIGIN}${homeUrl(loc)}" />`,
+      `    <xhtml:link rel="alternate" hreflang="${escapeHtml(UI_STRINGS[loc].htmlLang)}" href="${escapeHtml(`${SITE_ORIGIN}${homeUrl(loc)}`)}" />`,
   ).join("\n");
   for (const loc of LOCALES) {
     urlEntries.push(`  <url>
-    <loc>${SITE_ORIGIN}${homeUrl(loc)}</loc>
+    <loc>${escapeHtml(`${SITE_ORIGIN}${homeUrl(loc)}`)}</loc>
 ${homeAlts}
-    <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(`${SITE_ORIGIN}/`)}" />
   </url>`);
   }
 
   const privacyAlts = LOCALES.map(
     (loc) =>
-      `    <xhtml:link rel="alternate" hreflang="${UI_STRINGS[loc].htmlLang}" href="${SITE_ORIGIN}${privacyUrl(loc)}" />`,
+      `    <xhtml:link rel="alternate" hreflang="${escapeHtml(UI_STRINGS[loc].htmlLang)}" href="${escapeHtml(`${SITE_ORIGIN}${privacyUrl(loc)}`)}" />`,
   ).join("\n");
   for (const loc of LOCALES) {
     urlEntries.push(`  <url>
-    <loc>${SITE_ORIGIN}${privacyUrl(loc)}</loc>
+    <loc>${escapeHtml(`${SITE_ORIGIN}${privacyUrl(loc)}`)}</loc>
 ${privacyAlts}
-    <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}${privacyUrl("en")}" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(`${SITE_ORIGIN}${privacyUrl("en")}`)}" />
   </url>`);
   }
 
   for (const group of groups) {
     const alts = LOCALES.map(
       (loc) =>
-        `    <xhtml:link rel="alternate" hreflang="${UI_STRINGS[loc].htmlLang}" href="${SITE_ORIGIN}${group.byLocale[loc].url}" />`,
+        `    <xhtml:link rel="alternate" hreflang="${escapeHtml(UI_STRINGS[loc].htmlLang)}" href="${escapeHtml(`${SITE_ORIGIN}${group.byLocale[loc].url}`)}" />`,
     ).join("\n");
     for (const loc of LOCALES) {
       const r = group.byLocale[loc];
@@ -812,9 +795,9 @@ ${privacyAlts}
           ? `\n    <lastmod>${escapeHtml(r.frontmatter.date.slice(0, 10))}</lastmod>`
           : "";
       urlEntries.push(`  <url>
-    <loc>${SITE_ORIGIN}${r.url}</loc>${lastmod}
+    <loc>${escapeHtml(`${SITE_ORIGIN}${r.url}`)}</loc>${lastmod}
 ${alts}
-    <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}${group.byLocale.en.url}" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(`${SITE_ORIGIN}${group.byLocale.en.url}`)}" />
   </url>`);
     }
   }
@@ -839,13 +822,14 @@ export function renderRssFeedXml(groups: readonly LoadedRecipeGroup[]): string {
     .map((group) => {
       const r = group.byLocale.en;
       const pubDate =
-        r.frontmatter.date !== undefined
+        r.frontmatter.date !== undefined && /^\d{4}-\d{2}-\d{2}/.test(r.frontmatter.date)
           ? new Date(`${r.frontmatter.date.slice(0, 10)}T12:00:00Z`).toUTCString()
           : undefined;
+      const absUrl = escapeHtml(`${SITE_ORIGIN}${r.url}`);
       return `    <item>
       <title>${escapeHtml(r.frontmatter.title)}</title>
-      <link>${SITE_ORIGIN}${r.url}</link>
-      <guid isPermaLink="true">${SITE_ORIGIN}${r.url}</guid>
+      <link>${absUrl}</link>
+      <guid isPermaLink="true">${absUrl}</guid>
       <description>${escapeHtml(r.description)}</description>${
         pubDate !== undefined && !pubDate.includes("Invalid")
           ? `\n      <pubDate>${escapeHtml(pubDate)}</pubDate>`
@@ -858,11 +842,11 @@ export function renderRssFeedXml(groups: readonly LoadedRecipeGroup[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>mowery.dev Recipes</title>
-    <link>${SITE_ORIGIN}/</link>
+    <title>${escapeHtml(UI_STRINGS.en.siteTitle)}</title>
+    <link>${escapeHtml(`${SITE_ORIGIN}/`)}</link>
     <description>${escapeHtml(UI_STRINGS.en.siteTagline)}</description>
     <language>en-us</language>
-    <atom:link href="${SITE_ORIGIN}/feed.xml" rel="self" type="application/rss+xml" />
+    <atom:link href="${escapeHtml(`${SITE_ORIGIN}/feed.xml`)}" rel="self" type="application/rss+xml" />
 ${itemsXml}
   </channel>
 </rss>

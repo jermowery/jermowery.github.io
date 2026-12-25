@@ -8,7 +8,11 @@ import {
   type TranslationStatus,
 } from "../shared/types.ts";
 import { type PreparedImageVariant, getOrCreateImageVariant } from "./image-dimensions.ts";
-import { renderRecipeMarkdown, resolveRecipeImageSrc } from "./markdown.ts";
+import {
+  type RenderedRecipeMarkdown,
+  renderRecipeMarkdown,
+  resolveRecipeImageSrc,
+} from "./markdown.ts";
 
 export interface LoadedLocaleRecipe {
   readonly slug: string;
@@ -262,7 +266,10 @@ function buildSynthesizedDescription(
   return parts.length > 0 ? parts.join(" · ") : strings.siteTagline;
 }
 
-export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[] {
+export function loadAllRecipes(
+  recipesRoot: string,
+  imageCacheDir?: string,
+): readonly LoadedRecipeGroup[] {
   const entries = readdirSync(recipesRoot).sort((a, b) => a.localeCompare(b));
   const groups: LoadedRecipeGroup[] = [];
 
@@ -283,6 +290,7 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
         srcPath: join(folderPath, imgFile),
         slug,
         imgFileName: imgFile,
+        ...(imageCacheDir !== undefined ? { cacheDir: imageCacheDir } : {}),
       });
       if (v !== undefined) {
         variantsByFile.set(imgFile, v);
@@ -315,18 +323,20 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
         readonly diskFileName: string;
         readonly frontmatter: RecipeFrontmatter;
         readonly markdownBody: string;
+        readonly rendered: RenderedRecipeMarkdown;
       }
     >();
 
     for (const [loc, diskFile] of localeFileMap.entries()) {
       const rawText = readFileSync(join(folderPath, diskFile), "utf8");
       const { rawYaml, body } = splitMarkdownFrontmatter(rawText);
-      const renderedProbe = renderRecipeMarkdown(slug, body, folderPath);
-      const fm = parseRecipeFrontmatter(slug, rawYaml, renderedProbe.firstHeadingTitle);
+      const rendered = renderRecipeMarkdown(slug, body, folderPath);
+      const fm = parseRecipeFrontmatter(slug, rawYaml, rendered.firstHeadingTitle);
       parsedRawByLocale.set(loc, {
         diskFileName: diskFile,
         frontmatter: fm,
         markdownBody: body,
+        rendered,
       });
     }
 
@@ -343,7 +353,8 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
       const activeSource = existing ?? primaryData;
       const sourceLocale = existing !== undefined ? targetLocale : primarySourceLocale;
 
-      const rendered = renderRecipeMarkdown(slug, activeSource.markdownBody, folderPath);
+      // Reuse already-rendered Markdown (no redundant double render per locale)
+      const rendered = activeSource.rendered;
 
       const frontmatter: RecipeFrontmatter =
         existing !== undefined
@@ -361,7 +372,8 @@ export function loadAllRecipes(recipesRoot: string): readonly LoadedRecipeGroup[
         rendered.inlineImages[0] ??
         (colocatedImages[0] !== undefined ? `./${colocatedImages[0]}` : undefined);
 
-      const heroImage = rawHero !== undefined ? resolveRecipeImageSrc(slug, rawHero) : undefined;
+      const heroImageRaw = rawHero !== undefined ? resolveRecipeImageSrc(slug, rawHero) : "";
+      const heroImage = heroImageRaw !== "" ? heroImageRaw : undefined;
 
       let localHeroImagePath: string | undefined;
       let heroImageVariant: PreparedImageVariant | undefined;
