@@ -20,3 +20,15 @@ bun test
 if [ -f scripts/check-recipes.ts ]; then
   bun run check:recipes
 fi
+if git diff --cached --name-only | grep -q '^android/'; then
+  if [ -z "${JAVA_HOME:-}" ] && [ -d "$HOME/.local/jdks/temurin-21" ]; then
+    export JAVA_HOME="$HOME/.local/jdks/temurin-21"
+    export PATH="$JAVA_HOME/bin:$PATH"
+  fi
+  if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Android/Sdk" ]; then
+    export ANDROID_HOME="$HOME/Android/Sdk"
+    export PATH="$ANDROID_HOME/platform-tools:$PATH"
+  fi
+  echo "Android files staged; running Gradle lint and unit tests..."
+  (cd android && ./gradlew --no-daemon lintDebug testDebugUnitTest)
+fi

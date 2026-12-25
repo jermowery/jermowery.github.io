@@ -4,7 +4,8 @@
     "biomejs.biome",
     "github.vscode-github-actions",
     "davidanson.vscode-markdownlint",
-    "visualjj.visualjj"
+    "visualjj.visualjj",
+    "fwcd.kotlin"
   ],
   "unwantedRecommendations": ["esbenp.prettier-vscode", "dbaeumer.vscode-eslint"]
 }

@@ -5,8 +5,9 @@ This repository builds the family and friends cookbook at [mowery.dev](https://m
 ## Cookbook features
 
 - **Scaling & unit conversions:** scale ingredients (`½×`, `1×`, `2×`, `3×`, or custom servings), switch between **As Written**, **US**, and **Metric** units plus **°F / °C** oven temperatures, and share links that preserve your active scale and unit choices.
-- **Built for cooking:** tap ingredients and steps to check them off, start inline countdown timers directly from step durations, copy the scaled ingredient list in one click, and keep your screen awake while cooking.
-- **Fast & offline-ready:** installable Progressive Web App with instant search autocomplete, responsive `600w` thumbnails with blur-up placeholders, smooth page transitions, and full offline fallback across all three languages.
+- **Built for cooking:** tap ingredients and steps to check them off, start inline countdown timers (with app badge count and vibration feedback) directly from step durations, copy the scaled ingredient list in one click, and keep your screen awake while cooking.
+- **Fast, offline-ready, & private:** installable Progressive Web App with instant search autocomplete, Web Share Target search, localized manifests (`en`, `de`, `pt-BR`), responsive `600w` thumbnails with blur-up placeholders, smooth view transitions, and full offline fallback. Zero analytics, cookies, or tracking — see the localized privacy pages at `/privacy/`, `/de/privacy/`, and `/pt-br/privacy/`.
+- **Available on Android:** wrapped as a Trusted Web Activity on Google Play (`dev.mowery.recipes`, launcher name **Recipes**), linked to the web app with Digital Asset Links and `getInstalledRelatedApps()`.
 
 ## How to add or edit a recipe
 
@@ -85,6 +86,9 @@ bun run dev
 # Run Biome lint/format check, TypeScript checks, unit + axe-core tests, and recipe/HTML validation
 bun run check
 
+# Run both web checks and Android Gradle lint + unit tests
+bun run check:all
+
 # Build static production site into dist/
 bun run build
 
@@ -97,14 +101,22 @@ bun run clean
 
 ### Android app (Google Play TWA)
 
-The `android/` folder wraps [mowery.dev](https://mowery.dev) in a thin Trusted Web Activity (`dev.mowery.recipes`, launcher name **Recipes**) using Google's `androidbrowserhelper` library. Recipe changes deploy directly to Android users without releasing a new app bundle. See [docs/PLAY_STORE_PUBLISHING.md](./docs/PLAY_STORE_PUBLISHING.md) for signing, Play Console setup, and automated releases via `.github/workflows/release-android.yml`.
+The `android/` folder wraps [mowery.dev](https://mowery.dev) in a thin Trusted Web Activity (`dev.mowery.recipes`, launcher name **Recipes**) using Google's `androidbrowserhelper` library (`2.8.0`). Recipe changes deploy directly to Android users without releasing a new app bundle. See [docs/PLAY_STORE_PUBLISHING.md](./docs/PLAY_STORE_PUBLISHING.md) for signing, Play Console setup, and automated releases via `.github/workflows/release-android.yml`.
+
+Local Android builds require JDK 21 (e.g. Temurin at `~/.local/jdks/temurin-21`) and the Android SDK for API 36 (e.g. `~/Android/Sdk`).
 
 ```bash
 # Run Android lint and unit tests
 bun run check:android
 
-# Regenerate Play Store listing graphics (en-US, de-DE, pt-BR)
+# Regenerate Android launcher mipmap PNGs and 512x512 Play Store icons (fast, no browser)
+bun run play:icons
+
+# Regenerate all Play Store listing graphics (icons, feature graphics, phone & tablet screenshots)
 bun run play:assets
+
+# Add a Play App Signing SHA-256 fingerprint to static/.well-known/assetlinks.json
+bun run play:fingerprint "<PLAY_APP_SIGNING_SHA256>"
 ```
 
 ### Automatic translations (`GEMINI_API_KEY`)

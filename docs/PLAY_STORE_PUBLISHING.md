@@ -6,45 +6,51 @@ Recipe updates and web deployments go live **instantly** without uploading a new
 
 ---
 
-## Status (Completed)
+## Current status
 
-- **Play Console App:** `Recipes` (`dev.mowery.recipes`, App ID `4972641530432641388`, direct Production access).
-- **Signing & Keystore:**
-  - Upload keystore: `~/.android/keyrings/mowery-recipes-upload.jks` (alias `recipes`, passwords in `~/.android/keyrings/mowery-recipes-upload.env`, `chmod 600` — **back up both files offline!**).
+- **Play Console app:** `Recipes` (`dev.mowery.recipes`, App ID `4972641530432641388`, direct Production access).
+- **Signing & keystore:**
+  - Upload keystore: `~/.android/keyrings/mowery-recipes-upload.jks` (alias `recipes`, passwords in `~/.android/keyrings/mowery-recipes-upload.env`, `chmod 600` — **back up both files offline**).
   - Upload key SHA-256: `B7:23:FE:9C:FB:64:FD:1D:7A:36:C1:19:6B:51:33:64:B7:95:F4:02:F7:26:D2:E5:F3:54:FD:07:25:B9:4E:2A`
   - Play App Signing SHA-256: `96:3D:8C:B3:77:A3:95:E0:1D:F2:E4:24:2E:14:99:0E:93:28:3C:D8:00:07:BC:0A:42:EE:05:4E:35:96:F5:6A`
-  - First-upload signed bundle (343 KB): `~/.android/keyrings/mowery-recipes-1.0.0.aab`
-- **GitHub Actions Secrets** on `jermowery/jermowery.github.io`:
-  - `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON` (`cliploop-play-publisher@android-video-to-gif.iam.gserviceaccount.com`, granted 9 app permissions on `dev.mowery.recipes`).
-- **Digital Asset Links & Deep Links:**
-  - Live at `https://mowery.dev/.well-known/assetlinks.json` (both `dev.mowery.recipes` fingerprints + `dev.mowery.cliploop` preserved).
-  - Play Console Deep Links reports **All links working — No issues found** across all 9 recipe paths (keeping `/cliploop/app` owned by `dev.mowery.cliploop`).
-- **Zero Tracking & Privacy Policy:**
-  - Google Analytics removed from `mowery.dev`; localized privacy policies live at `https://mowery.dev/privacy/`, `/de/privacy/`, and `/pt-br/privacy/`.
-  - All 10 App Content declarations completed (No ads, No data collected/shared, Food & Drink category, All ages IARC).
-- **Localized Store Listings & Releases:**
-  - Synced via `android/scripts/sync-play-listing.py` for `en-US`, `de-DE`, and `pt-BR` (`title.txt` = `Recipes`, short/full descriptions, full-bleed purple `512×512` icon, `1024×500` feature graphic, four `1080×1920` phone screenshots, and two `1920×1200` 7-inch & 10-inch tablet screenshots per locale).
-  - Store tags: `Food & drink`, `Recipe` (Category: `Food & Drink`).
-  - Protections (`Protected with Play`): Play App Signing + Automatic protection (`Installer checks`) + always-on Play Store protections; Pre-launch reports enabled automatically on uploads.
-  - Internal testing opt-in link: `https://play.google.com/apps/internaltest/4701698028145812094` (testers: `jermowery@gmail.com`, `jeremy@mowery.dev`).
-  - Release `1.0.0` (`10000`) went live on Production (`Available on Google Play`, 178 countries/regions); `1.0.1` (`10001`) fixes a launch crash (declaring `ManageDataLauncherActivity` and `NotificationPermissionRequestActivity` + `isFinishing` guard in `OfflineFirstTwaLauncherActivity.kt`) and ships the full-bleed adaptive icon (`ic_launcher_background.xml`, enlarged safe-zone `ic_launcher_foreground.xml`, `evenOdd` `ic_launcher_monochrome.xml`, regenerated legacy mipmaps, and Play Store `icon.png`). Both regressions are guarded in `RouteScopeTest.kt` and `android/scripts/check-aab-compliance.py`.
-- **Web ↔ Android App Linkage & PWA Features:**
-  - Localized Web App Manifests live at `/manifest.webmanifest`, `/de/manifest.webmanifest`, and `/pt-br/manifest.webmanifest` (sharing `"id": "/?source=pwa"` and `"scope": "/"`).
-  - Each manifest sets `"prefer_related_applications": true` and lists both Google Play (`dev.mowery.recipes`) and `webapp` in `related_applications`; `static/.well-known/assetlinks.json` includes `delegate_permission/common.query_webapk` for all three manifests alongside `delegate_permission/common.handle_all_urls`.
-  - Enabled Richer Install UI (`narrow` + `wide` localized WebP screenshots and shortcut icons), Web Share Target (`GET` to `/?source=share` / `/de/?source=share` / `/pt-br/?source=share` with offline catalog fallback in `sw.ts`), dynamic light/dark `<meta name="theme-color">` (`#faf7f2` / `#161412`), Kitchen Timer app badging & haptics, and a footer Google Play link hidden automatically in standalone/TWA or when `navigator.getInstalledRelatedApps()` detects an installed copy.
+  - Archived signed bundles: `~/.android/keyrings/mowery-recipes-1.0.0.aab` (343 KB) and `~/.android/keyrings/mowery-recipes-1.0.1.aab` (350 KB).
+- **GitHub Actions secrets** on `jermowery/jermowery.github.io`:
+  - `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON` (`cliploop-play-publisher@android-video-to-gif.iam.gserviceaccount.com`, granted app permissions on `dev.mowery.recipes`).
+- **Digital Asset Links & deep links:**
+  - Live at `https://mowery.dev/.well-known/assetlinks.json`, verifying both `dev.mowery.recipes` fingerprints while preserving `dev.mowery.cliploop`.
+  - Play Console Deep Links reports **All links working — No issues found** across all 9 recipe paths. `/cliploop/app` stays owned by `dev.mowery.cliploop`.
+- **Zero tracking & privacy policy:**
+  - Google Analytics is removed from `mowery.dev`. Localized privacy policies live at `https://mowery.dev/privacy/`, `/de/privacy/`, and `/pt-br/privacy/`.
+  - All 10 App Content declarations are complete: no ads, no data collected or shared, Food & Drink category, All Ages IARC rating.
+- **Store listings, protections, & releases:**
+  - Localized listings for `en-US`, `de-DE`, and `pt-BR` sync via `android/scripts/sync-play-listing.py` (`title.txt` = `Recipes`, short/full descriptions, full-bleed purple `512×512` icon, `1024×500` feature graphic, four `1080×1920` phone screenshots, and two `1920×1200` 7-inch and 10-inch tablet screenshots per locale).
+  - Store category: `Food & Drink`. Tags: `Food & drink`, `Recipe`.
+  - Protections (`Protected with Play`): Play App Signing, automatic protection (`Installer checks`), and always-on Play Store protections are active. Pre-launch reports run automatically on uploads.
+  - Internal testing opt-in: `https://play.google.com/apps/internaltest/4701698028145812094` (testers: `jermowery@gmail.com`, `jeremy@mowery.dev`).
+  - Release `1.0.0` (`10000`) is live on Production (`Available on Google Play`, 178 countries/regions).
+  - Release `1.0.1` (`10001`) is active on Internal testing and in review on Production (100%). It fixes a launch crash (declares `ManageDataLauncherActivity` and `NotificationPermissionRequestActivity` in `AndroidManifest.xml` and guards `OfflineFirstTwaLauncherActivity.kt` with `if (isFinishing) return`) and adds the full-bleed adaptive icon (`ic_launcher_background.xml`, enlarged safe-zone `ic_launcher_foreground.xml`, `evenOdd` `ic_launcher_monochrome.xml`, regenerated legacy mipmaps, and Play Store `icon.png`). Both fixes are guarded by `RouteScopeTest.kt` and `android/scripts/check-aab-compliance.py`.
+- **Web ↔ Android linkage & PWA features:**
+  - Localized Web App Manifests live at `/manifest.webmanifest`, `/de/manifest.webmanifest`, and `/pt-br/manifest.webmanifest` (all sharing `"id": "/?source=pwa"` and `"scope": "/"`).
+  - Each manifest sets `"prefer_related_applications": true` and lists both Google Play (`dev.mowery.recipes`) and `webapp` in `related_applications`.
+  - `static/.well-known/assetlinks.json` includes `delegate_permission/common.query_webapk` for all three manifests alongside `delegate_permission/common.handle_all_urls`.
+  - Manifests and client code enable Richer Install UI (`narrow` + `wide` localized WebP screenshots and shortcut icons), Web Share Target (`GET` to `/?source=share`, `/de/?source=share`, or `/pt-br/?source=share` with offline catalog fallback in `src/sw/sw.ts`), dynamic light/dark `<meta name="theme-color">` (`#faf7f2` / `#161412`), Kitchen Timer app badging and haptics, and a footer Play Store link (`#play-store-footer-link`) that hides automatically in standalone/TWA mode or when `navigator.getInstalledRelatedApps()` detects an installed copy.
 
 ---
 
-## Automated Future Releases
+## Automated future releases
 
-Recipe and site updates deploy directly to Android users without a new Play Store release. Only ship a new `.aab` when changing Android manifest settings, icons, target SDK, or launcher behavior:
+Recipe and site updates deploy directly to Android users without a new Play Store release. Ship a new `.aab` only when changing Android manifest settings, icons, target SDK, or launcher behavior.
+
+Tag a release to trigger `.github/workflows/release-android.yml`:
 
 ```bash
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
-`.github/workflows/release-android.yml` will build, verify (`check-aab-compliance.py`), publish a GitHub Release, upload the `.aab` to Google Play, and sync localized store listings automatically.
+You can also run `.github/workflows/release-android.yml` manually via `workflow_dispatch` and choose the target `version`, `track` (`internal`, `alpha`, `beta`, or `production`), and `status` (`completed` or `draft`).
+
+On each release run, the workflow runs `lintDebug`, `testDebugUnitTest`, `assembleRelease`, and `bundleRelease`; verifies the bundle and manifest with `android/scripts/check-aab-compliance.py` (including `ManageDataLauncherActivity` and adaptive icon XML checks); publishes a GitHub Release with SHA-256 checksums; uploads the `.aab`, mapping file, and release notes to Google Play via `r0adkll/upload-google-play@v1` (`tracks:`); and syncs localized store listings with `android/scripts/sync-play-listing.py`.
 
 ---
 
@@ -81,5 +87,5 @@ Google Play requires creating the app shell and uploading the first `.aab` manua
      ```bash
      gh secret set PLAY_SERVICE_ACCOUNT_JSON -R jermowery/jermowery.github.io < play-service-account.json
      ```
-   - After that, pushing a tag (`git tag v1.0.1 && git push origin v1.0.1`) runs `.github/workflows/release-android.yml` to build, verify, release on GitHub, upload `.aab`, and sync Play listings for `en-US`, `de-DE`, and `pt-BR`.
+   - After that, pushing a tag (`git tag v1.0.2 && git push origin v1.0.2`) runs `.github/workflows/release-android.yml` to build, verify, release on GitHub, upload `.aab`, and sync Play listings for `en-US`, `de-DE`, and `pt-BR`.
    - Note: `dev.mowery.recipes` keeps its own App Links path rules so `https://mowery.dev/cliploop/app` stays owned by `dev.mowery.cliploop`.

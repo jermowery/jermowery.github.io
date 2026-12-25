@@ -6,7 +6,17 @@
     "dist": true,
     ".cache": true,
     "node_modules": true,
-    "bun.lock": true
+    "bun.lock": true,
+    "android/.gradle": true,
+    "android/build": true,
+    "android/app/build": true
+  },
+  "files.watcherExclude": {
+    "**/dist/**": true,
+    "**/.cache/**": true,
+    "**/android/.gradle/**": true,
+    "**/android/build/**": true,
+    "**/android/app/build/**": true
   },
   "editor.formatOnSave": true,
   "editor.codeActionsOnSave": {

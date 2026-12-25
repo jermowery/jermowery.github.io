@@ -337,5 +337,11 @@ export async function generatePlayAssets(projectRoot: string): Promise<void> {
 }
 
 if (import.meta.main) {
-  await generatePlayAssets(resolve(import.meta.dir, ".."));
+  const projectRoot = resolve(import.meta.dir, "..");
+  if (process.argv.includes("--icons-only")) {
+    await generateAndroidMipmapPngs(projectRoot);
+    console.log("Regenerated Android mipmap PNGs and Play Store icons.");
+  } else {
+    await generatePlayAssets(projectRoot);
+  }
 }

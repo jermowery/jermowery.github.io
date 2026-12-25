@@ -56,7 +56,14 @@ ai_body_hash: "<sha256>"     # SHA-256 of this file's AI-generated trimmed Markd
 1. Compute `sha256(currentBody.trim())`.
 2. If `translation_status === "human"`, `ai_body_hash` is absent, or `sha256(currentBody.trim()) !== ai_body_hash`, a human wrote or edited the file. Set `translation_status: "human"`, strip `ai_body_hash`, and **never overwrite the body**.
 
-## 4. Verification
+## 4. CI Issue Ingestion & Dynamic Counts
+
+When updating `scripts/sync-content.ts`, `scripts/check-recipes.ts`, or tests:
+- **Issue Form hygiene**: Strip pasted timer-chip UI lines (such as `⏱` buttons copied from rendered recipe pages) and promote bare subheadings cleanly during Issue Form import.
+- **CLI-only runner outputs**: Write to `$GITHUB_OUTPUT` only inside the CLI entry point (`runCli()`), never in exported helpers imported by unit tests.
+- **Dynamic recipe counts**: Never hardcode total recipe counts in tests or validation scripts; derive counts from `content/recipes/` on disk so new recipes from Issue Form runs do not break CI.
+
+## 5. Verification
 
 ```bash
 bun run check:recipes

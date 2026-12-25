@@ -12,6 +12,7 @@
     "check:recipes": "bun run scripts/check-recipes.ts",
     "check:android": "cd android && ./gradlew lintDebug testDebugUnitTest",
     "play:fingerprint": "bun run scripts/add-play-fingerprint.ts",
+    "play:icons": "bun run scripts/generate-play-assets.ts --icons-only",
     "play:assets": "bun run scripts/generate-play-assets.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/sw/tsconfig.json",
     "lint": "biome check .",
@@ -20,7 +21,8 @@
     "test": "bun test",
     "test:a11y": "bun test tests/a11y.test.ts",
     "clean": "rm -rf dist .cache",
-    "check": "biome check . && bun run typecheck && bun test && bun run check:recipes"
+    "check": "biome check . && bun run typecheck && bun test && bun run check:recipes",
+    "check:all": "bun run check && bun run check:android"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
