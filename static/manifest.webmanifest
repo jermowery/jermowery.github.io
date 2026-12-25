@@ -1,8 +1,10 @@
 {
   "id": "/?source=pwa",
+  "lang": "en",
+  "dir": "ltr",
   "short_name": "Recipes",
   "name": "mowery.dev Recipes",
-  "description": "Family and friends recipe collection with offline support, scaling, and unit conversions",
+  "description": "Family and friends recipe collection with offline support, scaling, kitchen timers, and unit conversions",
   "icons": [
     {
       "src": "/icon_192.png",
@@ -36,29 +38,100 @@
   "launch_handler": {
     "client_mode": ["navigate-existing", "auto"]
   },
+  "edge_side_panel": {
+    "preferred_width": 400
+  },
   "background_color": "#faf7f2",
-  "theme_color": "#5e2ca5",
+  "theme_color": "#faf7f2",
   "categories": ["food", "lifestyle"],
-  "prefer_related_applications": false,
+  "prefer_related_applications": true,
   "related_applications": [
     {
       "platform": "play",
       "url": "https://play.google.com/store/apps/details?id=dev.mowery.recipes",
       "id": "dev.mowery.recipes"
+    },
+    {
+      "platform": "webapp",
+      "url": "https://mowery.dev/manifest.webmanifest",
+      "id": "https://mowery.dev/?source=pwa"
+    }
+  ],
+  "share_target": {
+    "action": "/?source=share",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "screenshots": [
+    {
+      "src": "/pwa/en/phone-catalog.webp",
+      "sizes": "1080x1920",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Browse, search, and filter family recipes on phone"
+    },
+    {
+      "src": "/pwa/en/phone-scaling.webp",
+      "sizes": "1080x1920",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Scale servings and convert units while cooking"
+    },
+    {
+      "src": "/pwa/en/wide-catalog.webp",
+      "sizes": "1920x1200",
+      "type": "image/webp",
+      "form_factor": "wide",
+      "label": "Browse the offline cookbook on tablet and desktop"
+    },
+    {
+      "src": "/pwa/en/wide-recipe.webp",
+      "sizes": "1920x1200",
+      "type": "image/webp",
+      "form_factor": "wide",
+      "label": "Two-column recipe view with timers and checkboxes"
     }
   ],
   "shortcuts": [
     {
       "name": "All Recipes",
-      "url": "/?source=pwa"
+      "url": "/?source=pwa",
+      "icons": [
+        {
+          "src": "/icon_192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
     },
     {
       "name": "Rezepte (Deutsch)",
-      "url": "/de/?source=pwa"
+      "url": "/de/?source=pwa",
+      "icons": [
+        {
+          "src": "/icon_192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
     },
     {
       "name": "Receitas (Português)",
-      "url": "/pt-br/?source=pwa"
+      "url": "/pt-br/?source=pwa",
+      "icons": [
+        {
+          "src": "/icon_192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,4 @@
-Initial Google Play release of Recipes (mowery.dev):
-- Full offline cookbook access after first launch
-- Instant serving scaling (1/2x–3x) and US/Metric & °F/°C conversion
-- Multi-timer dock, ingredient checkboxes, and dark mode
-- English, German, and Brazilian Portuguese recipes
-- Zero ads, zero cookies, zero tracking
+Fixes and improvements in v1.0.1:
+- Fixed a crash on launch caused by a missing TWA site-settings activity declaration
+- Redesigned the app icon with a full-bleed purple adaptive icon and larger cookbook mark (including Material You monochrome)
+- Added Web Share Target, localized manifests, and tighter Play Store app integration

@@ -31,6 +31,17 @@ interface NavigatorWithBadge {
   readonly vibrate?: (pattern: number | readonly number[]) => boolean;
 }
 
+interface RelatedApplicationRecord {
+  readonly platform: string;
+  readonly id?: string;
+  readonly url?: string;
+  readonly version?: string;
+}
+
+interface NavigatorWithRelatedApps {
+  readonly getInstalledRelatedApps?: () => Promise<readonly RelatedApplicationRecord[]>;
+}
+
 function runWithViewTransition(updateDom: () => void): void {
   const prefersReduced =
     typeof window.matchMedia === "function" &&
@@ -140,6 +151,10 @@ function setupThemeSelector(locale: Locale): void {
     const resolved = resolveTheme(mode);
     document.documentElement.setAttribute("data-theme-mode", mode);
     document.documentElement.setAttribute("data-theme", resolved);
+    const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeMeta !== null) {
+      themeMeta.setAttribute("content", resolved === "dark" ? "#161412" : "#faf7f2");
+    }
 
     for (const btn of buttons) {
       const val = btn.getAttribute("data-theme-value");
@@ -199,6 +214,56 @@ function setupOfflineBanner(): void {
   window.addEventListener("online", sync);
   window.addEventListener("offline", sync);
   sync();
+}
+
+function extractInitialSearchQuery(urlParams: URLSearchParams): string | null {
+  const direct = urlParams.get("query") ?? urlParams.get("q");
+  if (direct !== null && direct.trim() !== "") {
+    return direct.trim();
+  }
+  // Support Web Share Target (`/?source=share&title=...&text=...&url=...`)
+  const sharedText = urlParams.get("text") ?? "";
+  const cleanedText = sharedText
+    .replace(/https?:\/\/\S+/gi, "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .find((line) => line !== "");
+  const sharedTitle = (urlParams.get("title") ?? "").replace(/\s+/g, " ").trim();
+  const candidate = cleanedText ?? sharedTitle;
+  return candidate !== "" ? candidate.slice(0, 80) : null;
+}
+
+async function setupRelatedAppDetection(): Promise<void> {
+  const playLink = document.getElementById("play-store-footer-link");
+  if (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(display-mode: standalone)").matches
+  ) {
+    if (playLink !== null) {
+      playLink.hidden = true;
+    }
+    return;
+  }
+
+  const navRelated = navigator as unknown as NavigatorWithRelatedApps;
+  if (typeof navRelated.getInstalledRelatedApps !== "function") {
+    return;
+  }
+  try {
+    const installed = await navRelated.getInstalledRelatedApps();
+    const hasRelated = installed.some(
+      (app) =>
+        (app.platform === "play" && app.id === "dev.mowery.recipes") || app.platform === "webapp",
+    );
+    if (hasRelated) {
+      document.documentElement.setAttribute("data-related-app-installed", "true");
+      if (playLink !== null) {
+        playLink.hidden = true;
+      }
+    }
+  } catch {
+    // Ignore permission or browser restrictions
+  }
 }
 
 function setupLanguageMemory(): void {
@@ -1103,8 +1168,8 @@ function setupCatalogSearchAndFilters(locale: Locale): void {
   });
 
   const urlParams = new URLSearchParams(window.location.search);
-  const initialQuery = urlParams.get("query") ?? urlParams.get("q");
-  if (initialQuery !== null && initialQuery.trim() !== "") {
+  const initialQuery = extractInitialSearchQuery(urlParams);
+  if (initialQuery !== null) {
     searchInput.value = initialQuery;
     void ensureCorpus().then(applyFilter);
   }
@@ -1944,6 +2009,7 @@ async function init(): Promise<void> {
   await setupNotFoundRecovery();
   setupImagePlaceholders();
   setupThemeSelector(locale);
+  void setupRelatedAppDetection();
   setupLanguageMemory();
   setupShareAndPrint(locale);
   setupRecipeKitchenControls(locale);

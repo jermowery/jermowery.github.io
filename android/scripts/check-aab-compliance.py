@@ -36,9 +36,11 @@ def check_aab(aab_path: str) -> tuple[bool, int]:
 
     has_proguard_map = False
     so_count = 0
+    names: set[str] = set()
 
     with zipfile.ZipFile(aab_path) as zf:
         for name in zf.namelist():
+            names.add(name)
             if name == "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map":
                 has_proguard_map = True
             if name.endswith(".so"):
@@ -62,6 +64,19 @@ def check_aab(aab_path: str) -> tuple[bool, int]:
         print("Missing R8 proguard.map in AAB BUNDLE-METADATA", file=sys.stderr)
         sys.exit(1)
 
+    for required_res in (
+        "base/res/drawable/ic_launcher_background.xml",
+        "base/res/drawable/ic_launcher_foreground.xml",
+        "base/res/drawable/ic_launcher_monochrome.xml",
+    ):
+        if required_res not in names:
+            print(f"Missing adaptive icon resource in AAB: {required_res}", file=sys.stderr)
+            sys.exit(1)
+
+    if not any(n.startswith("base/res/mipmap-anydpi") and n.endswith("/ic_launcher.xml") for n in names):
+        print("Missing mipmap-anydpi ic_launcher.xml adaptive icon definition in AAB", file=sys.stderr)
+        sys.exit(1)
+
     return has_proguard_map, so_count
 
 
@@ -77,6 +92,18 @@ def check_manifest(manifest_path: str) -> list[str]:
 
     root = ET.parse(manifest_path).getroot()
     ns = "{http://schemas.android.com/apk/res/android}"
+    app = root.find("application")
+    activities = {
+        el.attrib.get(f"{ns}name", "")
+        for el in (app.findall("activity") if app is not None else [])
+    }
+    if "com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" not in activities:
+        print(
+            "Merged manifest is missing ManageDataLauncherActivity (required by LauncherActivity.launchTwa)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     perms = [el.attrib.get(f"{ns}name", "") for el in root.findall("uses-permission")]
     for perm in perms:
         for forbidden in FORBIDDEN_SUBSTRINGS:

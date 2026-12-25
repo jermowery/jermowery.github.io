@@ -21,5 +21,26 @@
         "96:3D:8C:B3:77:A3:95:E0:1D:F2:E4:24:2E:14:99:0E:93:28:3C:D8:00:07:BC:0A:42:EE:05:4E:35:96:F5:6A"
       ]
     }
+  },
+  {
+    "relation": ["delegate_permission/common.query_webapk"],
+    "target": {
+      "namespace": "web",
+      "site": "https://mowery.dev/manifest.webmanifest"
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.query_webapk"],
+    "target": {
+      "namespace": "web",
+      "site": "https://mowery.dev/de/manifest.webmanifest"
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.query_webapk"],
+    "target": {
+      "namespace": "web",
+      "site": "https://mowery.dev/pt-br/manifest.webmanifest"
+    }
   }
 ]

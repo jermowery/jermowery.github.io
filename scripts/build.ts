@@ -4,6 +4,7 @@ import { loadAllRecipes } from "../src/build/content-loader.ts";
 import { generateSocialPreviewImage } from "../src/build/social-cards.ts";
 import {
   type AssetManifestPaths,
+  PWA_SCREENSHOT_DIR_BY_LOCALE,
   type TagCountItem,
   renderCatalogPage,
   renderNotFoundPage,
@@ -13,9 +14,17 @@ import {
   renderRobotsTxt,
   renderRssFeedXml,
   renderSitemapXml,
+  renderWebManifest,
   splitRecipeHtmlColumns,
 } from "../src/build/templates.ts";
-import { homeUrl, localePrefix, privacyUrl, slugifyTag, tagUrl } from "../src/shared/i18n.ts";
+import {
+  homeUrl,
+  localePrefix,
+  manifestUrl,
+  privacyUrl,
+  slugifyTag,
+  tagUrl,
+} from "../src/shared/i18n.ts";
 import {
   LOCALES,
   type Locale,
@@ -66,6 +75,67 @@ function generateHomeOgImage(projectRoot: string, cacheDir: string, distDir: str
   }
   if (existsSync(cachedHome)) {
     copyFileSync(cachedHome, outOg);
+  }
+}
+
+const PLAY_METADATA_LOCALE_MAP: Readonly<Record<Locale, string>> = {
+  en: "en-US",
+  de: "de-DE",
+  "pt-BR": "pt-BR",
+};
+
+const PWA_SCREENSHOT_SPECS = [
+  { srcRel: "phoneScreenshots/01-catalog.png", outFile: "phone-catalog.webp" },
+  { srcRel: "phoneScreenshots/02-recipe-scaling.png", outFile: "phone-scaling.webp" },
+  { srcRel: "tenInchScreenshots/01-tablet-catalog.png", outFile: "wide-catalog.webp" },
+  { srcRel: "tenInchScreenshots/02-tablet-recipe.png", outFile: "wide-recipe.webp" },
+] as const;
+
+function generatePwaInstallScreenshots(projectRoot: string, distDir: string): void {
+  const pwaCacheDir = join(projectRoot, ".cache", "pwa");
+  mkdirSync(pwaCacheDir, { recursive: true });
+
+  for (const locale of LOCALES) {
+    const playDir = PLAY_METADATA_LOCALE_MAP[locale];
+    const outDirName = PWA_SCREENSHOT_DIR_BY_LOCALE[locale];
+    const srcImagesRoot = join(
+      projectRoot,
+      "android",
+      "fastlane",
+      "metadata",
+      "android",
+      playDir,
+      "images",
+    );
+    const targetDir = join(distDir, "pwa", outDirName);
+    const cacheLangDir = join(pwaCacheDir, outDirName);
+    mkdirSync(targetDir, { recursive: true });
+    mkdirSync(cacheLangDir, { recursive: true });
+
+    for (const spec of PWA_SCREENSHOT_SPECS) {
+      const srcPath = join(srcImagesRoot, spec.srcRel);
+      const cachedPath = join(cacheLangDir, spec.outFile);
+      const distPath = join(targetDir, spec.outFile);
+
+      if (!existsSync(cachedPath) && existsSync(srcPath)) {
+        Bun.spawnSync([
+          "ffmpeg",
+          "-y",
+          "-loglevel",
+          "error",
+          "-i",
+          srcPath,
+          "-c:v",
+          "libwebp",
+          "-quality",
+          "78",
+          cachedPath,
+        ]);
+      }
+      if (existsSync(cachedPath)) {
+        copyFileSync(cachedPath, distPath);
+      }
+    }
   }
 }
 
@@ -257,9 +327,12 @@ export async function buildSite(
     }
   }
 
-  // 6. Write localized /privacy/ pages, /offline-shell.html, /404.html, /sitemap.xml, /feed.xml, /robots.txt
+  // 6. Write localized /privacy/ pages, localized Web App Manifests, Richer Install UI screenshots,
+  //    /offline-shell.html, /404.html, /sitemap.xml, /feed.xml, /robots.txt
+  generatePwaInstallScreenshots(projectRoot, distDir);
   for (const locale of LOCALES) {
     writePageFile(distDir, privacyUrl(locale), renderPrivacyPage({ locale, assets }));
+    writePageFile(distDir, manifestUrl(locale), renderWebManifest(locale));
     htmlPagesWritten += 1;
   }
   writePageFile(distDir, "/offline-shell.html", renderOfflineShellPage(assets));
@@ -306,11 +379,15 @@ export async function buildSite(
     "/de/",
     "/pt-br/",
     "/privacy/",
+    "/de/privacy/",
+    "/pt-br/privacy/",
     "/offline-shell.html",
     "/404.html",
     assets.cssPath,
     assets.jsPath,
     "/manifest.webmanifest",
+    "/de/manifest.webmanifest",
+    "/pt-br/manifest.webmanifest",
     "/favicon.ico",
     "/icon_192.png",
     "/maskable_icon_192.png",

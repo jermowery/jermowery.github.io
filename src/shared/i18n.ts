@@ -66,6 +66,15 @@ export interface UiStrings {
   readonly privacySummary: string;
   readonly privacySections: ReadonlyArray<{ readonly heading: string; readonly body: string }>;
   readonly privacyContactLabel: string;
+  readonly manifestShortName: string;
+  readonly manifestDescription: string;
+  readonly playStoreFooterLabel: string;
+  readonly manifestScreenshotLabels: {
+    readonly catalogPhone: string;
+    readonly scalingPhone: string;
+    readonly catalogWide: string;
+    readonly recipeWide: string;
+  };
   readonly languageNames: Readonly<Record<Locale, string>>;
 }
 
@@ -174,6 +183,16 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
       },
     ],
     privacyContactLabel: "mowery.dev Issues on GitHub",
+    manifestShortName: "Recipes",
+    manifestDescription:
+      "Family and friends recipe collection with offline support, scaling, kitchen timers, and unit conversions",
+    playStoreFooterLabel: "Google Play",
+    manifestScreenshotLabels: {
+      catalogPhone: "Browse, search, and filter family recipes on phone",
+      scalingPhone: "Scale servings and convert units while cooking",
+      catalogWide: "Browse the offline cookbook on tablet and desktop",
+      recipeWide: "Two-column recipe view with timers and checkboxes",
+    },
     languageNames: LANGUAGE_NAMES_EN,
   },
   de: {
@@ -262,6 +281,16 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
       },
     ],
     privacyContactLabel: "mowery.dev Issues auf GitHub",
+    manifestShortName: "Rezepte",
+    manifestDescription:
+      "Rezeptsammlung von Familie und Freunden mit Offline-Modus, Mengenrechner, Küchentimern und Einheitenumrechnung",
+    playStoreFooterLabel: "Google Play",
+    manifestScreenshotLabels: {
+      catalogPhone: "Familienrezepte auf dem Smartphone durchsuchen und filtern",
+      scalingPhone: "Portionen skalieren und Einheiten beim Kochen umrechnen",
+      catalogWide: "Offline-Kochbuch auf Tablet und Desktop durchstöbern",
+      recipeWide: "Zweispaltige Rezeptansicht mit Timern und Checklisten",
+    },
     languageNames: LANGUAGE_NAMES_DE,
   },
   "pt-BR": {
@@ -350,6 +379,16 @@ export const UI_STRINGS: Readonly<Record<Locale, UiStrings>> = {
       },
     ],
     privacyContactLabel: "Issues do mowery.dev no GitHub",
+    manifestShortName: "Receitas",
+    manifestDescription:
+      "Coleção de receitas da família e amigos com modo offline, ajuste de porções, timers de cozinha e conversão de unidades",
+    playStoreFooterLabel: "Google Play",
+    manifestScreenshotLabels: {
+      catalogPhone: "Explore, busque e filtre receitas da família no celular",
+      scalingPhone: "Ajuste porções e converta unidades enquanto cozinha",
+      catalogWide: "Navegue pelo livro de receitas offline no tablet e desktop",
+      recipeWide: "Receita em duas colunas com timers e lista marcável",
+    },
     languageNames: LANGUAGE_NAMES_PT,
   },
 };
@@ -373,6 +412,10 @@ export function tagUrl(tagSlug: string, locale: Locale): string {
 
 export function privacyUrl(locale: Locale): string {
   return `${localePrefix(locale)}/privacy/`;
+}
+
+export function manifestUrl(locale: Locale): string {
+  return `${localePrefix(locale)}/manifest.webmanifest`;
 }
 
 export function slugifyTag(tag: string): string {

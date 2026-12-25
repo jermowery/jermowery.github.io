@@ -20,6 +20,9 @@ class OfflineFirstTwaLauncherActivity : LauncherActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isFinishing) {
+            return
+        }
         tryLaunchTwa()
     }
 

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand_purple">#5E2CA5</color>
-    <color name="ic_launcher_background">#FAF7F2</color>
     <color name="splash_background">#FAF7F2</color>
     <color name="status_bar_light">#FAF7F2</color>
     <color name="status_bar_dark">#141210</color>

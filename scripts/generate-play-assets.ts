@@ -36,24 +36,90 @@ const LOCALE_SPECS: readonly LocaleAssetSpec[] = [
   },
 ];
 
-function buildPlayIconPng(projectRoot: string): Uint8Array {
-  const bookPaths = `
-    <path fill="#5E2CA5" d="M28,36C28,32.7 30.7,30 34,30L48,30C51.3,30 54,32.7 54,36L54,74C51.8,71.9 48.9,70.6 45.8,70.6L31,70.6C29.3,70.6 28,69.3 28,67.6Z"/>
-    <path fill="#7B46C8" d="M80,36C80,32.7 77.3,30 74,30L60,30C56.7,30 54,32.7 54,36L54,74C56.2,71.9 59.1,70.6 62.2,70.6L77,70.6C78.7,70.6 80,69.3 80,67.6Z"/>
-    <path fill="none" stroke="#FAF7F2" stroke-width="2.6" stroke-linecap="round" d="M34,42L47,42M34,49L47,49M34,56L44,56M61,42L74,42M61,49L74,49M61,56L70,56"/>
-    <path fill="#D97706" d="M66,30L73,30L73,47L69.5,43.5L66,47Z"/>
-  `;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
-    <rect width="108" height="108" fill="#FAF7F2"/>
-    <circle cx="54" cy="54" r="46" fill="#EFE7FA"/>
-    <g transform="translate(54,54) scale(1.22) translate(-54,-52)">${bookPaths}</g>
+const BOOK_SVG_PATHS = `
+  <path fill="#FAF7F2" d="M23,34C23,30.1 26.1,27 30,27L47,27C50.9,27 54,30.1 54,34L54,79C51.4,76.5 47.9,75 44.2,75L27,75C24.8,75 23,73.2 23,71Z"/>
+  <path fill="#EDE5FA" d="M85,34C85,30.1 81.9,27 78,27L61,27C57.1,27 54,30.1 54,34L54,79C56.6,76.5 60.1,75 63.8,75L81,75C83.2,75 85,73.2 85,71Z"/>
+  <path fill="none" stroke="#5E2CA5" stroke-width="3.2" stroke-linecap="round" d="M30,41L46,41M30,50L46,50M30,59L42,59M62,41L78,41M62,50L78,50M62,59L73,59"/>
+  <path fill="#F59E0B" d="M68,27L77,27L77,48L72.5,43.8L68,48Z"/>
+`;
+
+const BG_SVG_PATHS = `
+  <path fill="#4A1D8E" d="M0,0h108v108h-108z"/>
+  <path fill="#5E2CA5" d="M0,0L108,0L108,58C78,43 36,69 0,53Z"/>
+`;
+
+export function buildPlayIconPng(size = 512): Uint8Array {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 108 108">
+    ${BG_SVG_PATHS}
+    <g transform="translate(54,54) scale(1.18) translate(-54,-53)">${BOOK_SVG_PATHS}</g>
   </svg>`;
-  const _rootCheck = projectRoot.length > 0;
-  if (!_rootCheck) {
-    throw new Error("Invalid projectRoot");
-  }
-  const resvg = new Resvg(svg, { fitTo: { mode: "width", value: 512 } });
+  const resvg = new Resvg(svg, { fitTo: { mode: "width", value: size } });
   return resvg.render().asPng();
+}
+
+function buildLegacyLauncherSvg(size: number, shape: "squircle" | "circle"): string {
+  const clip =
+    shape === "circle"
+      ? `<circle cx="54" cy="54" r="50" />`
+      : `<rect x="4" y="4" width="100" height="100" rx="22" ry="22" />`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 108 108">
+    <defs><clipPath id="badge">${clip}</clipPath></defs>
+    <g clip-path="url(#badge)">
+      ${BG_SVG_PATHS}
+      <g transform="translate(54,54) scale(1.14) translate(-54,-53)">${BOOK_SVG_PATHS}</g>
+    </g>
+  </svg>`;
+}
+
+export async function generateAndroidMipmapPngs(projectRoot: string): Promise<void> {
+  try {
+    await initWasm(readFileSync(join(projectRoot, "node_modules/@resvg/resvg-wasm/index_bg.wasm")));
+  } catch (err: unknown) {
+    if (!(err instanceof Error && err.message.includes("Already initialized"))) {
+      throw err;
+    }
+  }
+
+  const densities: ReadonlyArray<{ readonly dir: string; readonly px: number }> = [
+    { dir: "mipmap-mdpi", px: 48 },
+    { dir: "mipmap-hdpi", px: 72 },
+    { dir: "mipmap-xhdpi", px: 96 },
+    { dir: "mipmap-xxhdpi", px: 144 },
+    { dir: "mipmap-xxxhdpi", px: 192 },
+  ];
+
+  const resRoot = join(projectRoot, "android", "app", "src", "main", "res");
+  for (const { dir, px } of densities) {
+    const outDir = join(resRoot, dir);
+    mkdirSync(outDir, { recursive: true });
+    const square = new Resvg(buildLegacyLauncherSvg(px, "squircle"), {
+      fitTo: { mode: "width", value: px },
+    })
+      .render()
+      .asPng();
+    const round = new Resvg(buildLegacyLauncherSvg(px, "circle"), {
+      fitTo: { mode: "width", value: px },
+    })
+      .render()
+      .asPng();
+    writeFileSync(join(outDir, "ic_launcher.png"), square);
+    writeFileSync(join(outDir, "ic_launcher_round.png"), round);
+  }
+
+  const playIcon = buildPlayIconPng(512);
+  for (const spec of LOCALE_SPECS) {
+    const imagesDir = join(
+      projectRoot,
+      "android",
+      "fastlane",
+      "metadata",
+      "android",
+      spec.playLocale,
+      "images",
+    );
+    mkdirSync(imagesDir, { recursive: true });
+    writeFileSync(join(imagesDir, "icon.png"), playIcon);
+  }
 }
 
 function buildFeatureGraphicHtml(spec: LocaleAssetSpec, baseUrl: string): string {
@@ -167,7 +233,8 @@ export async function generatePlayAssets(projectRoot: string): Promise<void> {
   });
 
   const baseUrl = `http://127.0.0.1:${server.port}`;
-  const iconPng = buildPlayIconPng(projectRoot);
+  await generateAndroidMipmapPngs(projectRoot);
+  const iconPng = buildPlayIconPng(512);
   const browser = await chromium.launch({ headless: true });
 
   try {

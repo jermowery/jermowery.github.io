@@ -157,6 +157,13 @@ self.addEventListener("fetch", (event: FetchEvent) => {
             return cached;
           }
 
+          if (isHtmlNavigation && isCatalogOrTagRoute(url.pathname)) {
+            const pathOnlyMatch = await cache.match(new URL(url.pathname, url.origin).toString());
+            if (pathOnlyMatch !== undefined) {
+              return pathOnlyMatch;
+            }
+          }
+
           if (
             isHtmlNavigation &&
             (isRecipeRoute(url.pathname) || isCatalogOrTagRoute(url.pathname))

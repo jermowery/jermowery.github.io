@@ -1,4 +1,12 @@
-import { UI_STRINGS, homeUrl, privacyUrl, recipeUrl, slugifyTag, tagUrl } from "../shared/i18n.ts";
+import {
+  UI_STRINGS,
+  homeUrl,
+  manifestUrl,
+  privacyUrl,
+  recipeUrl,
+  slugifyTag,
+  tagUrl,
+} from "../shared/i18n.ts";
 import { escapeHtml } from "../shared/recipe-parser.ts";
 import { LOCALES, type Locale } from "../shared/types.ts";
 import type { LoadedLocaleRecipe, LoadedRecipeGroup } from "./content-loader.ts";
@@ -221,7 +229,7 @@ export function renderPageShell(opts: PageShellOptions): string {
   <title>${escapeHtml(opts.pageTitle)}</title>
   <meta name="description" content="${escapeHtml(opts.description)}" />
   <meta name="robots" content="${escapeHtml(robotsContent)}" />
-  <meta name="theme-color" content="#5e2ca5" />
+  <meta name="theme-color" content="#faf7f2" />
   <script>
     (function () {
       document.documentElement.classList.add("js-ready");
@@ -234,6 +242,10 @@ export function renderPageShell(opts: PageShellOptions): string {
       var resolved = mode === "system" ? (dark ? "dark" : "light") : mode;
       document.documentElement.setAttribute("data-theme-mode", mode);
       document.documentElement.setAttribute("data-theme", resolved);
+      var themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.setAttribute("content", resolved === "dark" ? "#161412" : "#faf7f2");
+      }
     })();
   </script>
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
@@ -261,7 +273,7 @@ export function renderPageShell(opts: PageShellOptions): string {
 
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icon_192.png" />
-  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="manifest" href="${escapeHtml(manifestUrl(opts.locale))}" />
   <link rel="stylesheet" href="${escapeHtml(cssPath)}" />
   <link rel="modulepreload" href="${escapeHtml(jsPath)}" />
   <script type="speculationrules">
@@ -341,6 +353,7 @@ export function renderPageShell(opts: PageShellOptions): string {
         </div>
         <p id="theme-status" class="sr-only" aria-live="polite"></p>
         <a class="footer-link" href="${escapeHtml(privacyUrl(opts.locale))}">${escapeHtml(strings.privacyNavLabel)}</a>
+        <a class="footer-link" id="play-store-footer-link" href="https://play.google.com/store/apps/details?id=dev.mowery.recipes" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">${escapeHtml(strings.playStoreFooterLabel)}</a>
         <a class="footer-link" href="https://github.com/jermowery/jermowery.github.io" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint">GitHub</a>
       </div>
     </div>
@@ -861,4 +874,143 @@ Allow: /
 
 Sitemap: ${SITE_ORIGIN}/sitemap.xml
 `;
+}
+
+const PWA_SHORTCUT_ICONS = [
+  {
+    src: "/icon_192.png",
+    sizes: "192x192",
+    type: "image/png",
+    purpose: "any",
+  },
+] as const;
+
+export const PWA_SCREENSHOT_DIR_BY_LOCALE: Readonly<Record<Locale, string>> = {
+  en: "en",
+  de: "de",
+  "pt-BR": "pt-br",
+};
+
+export function renderWebManifest(locale: Locale): string {
+  const strings = UI_STRINGS[locale];
+  const screenshotLang = PWA_SCREENSHOT_DIR_BY_LOCALE[locale];
+  const currentManifestPath = manifestUrl(locale);
+
+  const shortcutMeta: Readonly<Record<Locale, string>> = {
+    en: "All Recipes",
+    de: "Rezepte (Deutsch)",
+    "pt-BR": "Receitas (Português)",
+  };
+
+  const orderedLocales: readonly Locale[] = [
+    locale,
+    ...LOCALES.filter((other) => other !== locale),
+  ];
+
+  const manifest = {
+    id: "/?source=pwa",
+    lang: strings.htmlLang,
+    dir: "ltr",
+    short_name: strings.manifestShortName,
+    name: strings.siteTitle,
+    description: strings.manifestDescription,
+    icons: [
+      {
+        src: "/icon_192.png",
+        type: "image/png",
+        sizes: "192x192",
+        purpose: "any",
+      },
+      {
+        src: "/icon_512.png",
+        type: "image/png",
+        sizes: "512x512",
+        purpose: "any",
+      },
+      {
+        src: "/maskable_icon_192.png",
+        type: "image/png",
+        sizes: "192x192",
+        purpose: "maskable",
+      },
+      {
+        src: "/maskable_icon_512.png",
+        type: "image/png",
+        sizes: "512x512",
+        purpose: "maskable",
+      },
+    ],
+    start_url: `${homeUrl(locale)}?source=pwa`,
+    scope: "/",
+    display: "standalone",
+    display_override: ["standalone", "minimal-ui"],
+    launch_handler: {
+      client_mode: ["navigate-existing", "auto"],
+    },
+    edge_side_panel: {
+      preferred_width: 400,
+    },
+    background_color: "#faf7f2",
+    theme_color: "#faf7f2",
+    categories: ["food", "lifestyle"],
+    prefer_related_applications: true,
+    related_applications: [
+      {
+        platform: "play",
+        url: "https://play.google.com/store/apps/details?id=dev.mowery.recipes",
+        id: "dev.mowery.recipes",
+      },
+      {
+        platform: "webapp",
+        url: `${SITE_ORIGIN}${currentManifestPath}`,
+        id: `${SITE_ORIGIN}/?source=pwa`,
+      },
+    ],
+    share_target: {
+      action: `${homeUrl(locale)}?source=share`,
+      method: "GET",
+      params: {
+        title: "title",
+        text: "text",
+        url: "url",
+      },
+    },
+    screenshots: [
+      {
+        src: `/pwa/${screenshotLang}/phone-catalog.webp`,
+        sizes: "1080x1920",
+        type: "image/webp",
+        form_factor: "narrow",
+        label: strings.manifestScreenshotLabels.catalogPhone,
+      },
+      {
+        src: `/pwa/${screenshotLang}/phone-scaling.webp`,
+        sizes: "1080x1920",
+        type: "image/webp",
+        form_factor: "narrow",
+        label: strings.manifestScreenshotLabels.scalingPhone,
+      },
+      {
+        src: `/pwa/${screenshotLang}/wide-catalog.webp`,
+        sizes: "1920x1200",
+        type: "image/webp",
+        form_factor: "wide",
+        label: strings.manifestScreenshotLabels.catalogWide,
+      },
+      {
+        src: `/pwa/${screenshotLang}/wide-recipe.webp`,
+        sizes: "1920x1200",
+        type: "image/webp",
+        form_factor: "wide",
+        label: strings.manifestScreenshotLabels.recipeWide,
+      },
+    ],
+    shortcuts: orderedLocales.map((loc) => ({
+      name: shortcutMeta[loc],
+      url: `${homeUrl(loc)}?source=pwa`,
+      icons: PWA_SHORTCUT_ICONS,
+    })),
+  };
+
+  return `${JSON.stringify(manifest, null, 2)}\n`;
 }

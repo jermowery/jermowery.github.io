@@ -305,6 +305,7 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     // 1. Default mode is "system", resolved theme tracks OS "dark", stored value is NOT overwritten to "dark"
     expect(await page.getAttribute("html", "data-theme-mode")).toBe("system");
     expect(await page.getAttribute("html", "data-theme")).toBe("dark");
+    expect(await page.getAttribute('meta[name="theme-color"]', "content")).toBe("#161412");
     expect(await page.evaluate(() => localStorage.getItem("theme-mode"))).toBeNull();
 
     // 2. All 3 theme buttons exist and exactly one has aria-pressed="true"
@@ -317,18 +318,20 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     await lightBtn.focus();
     expect(await page.getAttribute("html", "data-theme")).toBe("dark");
 
-    // 4. Activating "Light" with Enter changes theme once and persists "light"
+    // 4. Activating "Light" with Enter changes theme once, updates theme-color, and persists "light"
     await page.keyboard.press("Enter");
     expect(await page.getAttribute("html", "data-theme-mode")).toBe("light");
     expect(await page.getAttribute("html", "data-theme")).toBe("light");
+    expect(await page.getAttribute('meta[name="theme-color"]', "content")).toBe("#faf7f2");
     expect(await page.evaluate(() => localStorage.getItem("theme-mode"))).toBe("light");
 
-    // 5. Selecting "System" with Space restores OS tracking and stores "system" (not "dark")
+    // 5. Selecting "System" with Space restores OS tracking, theme-color, and stores "system" (not "dark")
     const sysBtn = page.locator('.theme-mode-btn[data-theme-value="system"]');
     await sysBtn.focus();
     await page.keyboard.press("Space");
     expect(await page.getAttribute("html", "data-theme-mode")).toBe("system");
     expect(await page.getAttribute("html", "data-theme")).toBe("dark");
+    expect(await page.getAttribute('meta[name="theme-color"]', "content")).toBe("#161412");
     expect(await page.evaluate(() => localStorage.getItem("theme-mode"))).toBe("system");
 
     // 6. Skip link is first focusable element, visible on focus, and moves focus to <main id="main-content">
@@ -620,6 +623,13 @@ describe("real-browser WCAG 2.2 AA + best-practice + target-size accessibility",
     expect(
       formatViolations("/recipes/bananabread/ (404)", "fuzzy-recovery", await runAxeOnPage(page)),
     ).toBe("");
+
+    // 6. Web Share Target (`/?source=share&text=...`) strips URLs, pre-fills search, and filters cards
+    await page.goto(`${baseUrl}/?source=share&text=Spinach%20https%3A%2F%2Fexample.com`, {
+      waitUntil: "networkidle",
+    });
+    expect(await page.locator("#recipe-search-input").inputValue()).toBe("Spinach");
+    expect(await page.locator("article.recipe-card:not([hidden])").count()).toBeGreaterThan(0);
 
     await context.close();
   }, 30_000);

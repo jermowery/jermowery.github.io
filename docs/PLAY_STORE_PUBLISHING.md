@@ -22,10 +22,16 @@ Recipe updates and web deployments go live **instantly** without uploading a new
 - **Zero Tracking & Privacy Policy:**
   - Google Analytics removed from `mowery.dev`; localized privacy policies live at `https://mowery.dev/privacy/`, `/de/privacy/`, and `/pt-br/privacy/`.
   - All 10 App Content declarations completed (No ads, No data collected/shared, Food & Drink category, All ages IARC).
-- **Localized Store Listings & Release `1.0.0` (`10000`):**
-  - Synced via `android/scripts/sync-play-listing.py` for `en-US`, `de-DE`, and `pt-BR` (`title.txt` = `Recipes`, short/full descriptions, `512×512` icon, `1024×500` feature graphic, four `1080×1920` phone screenshots, and two `1920×1200` 7-inch & 10-inch tablet screenshots per locale).
+- **Localized Store Listings & Releases:**
+  - Synced via `android/scripts/sync-play-listing.py` for `en-US`, `de-DE`, and `pt-BR` (`title.txt` = `Recipes`, short/full descriptions, full-bleed purple `512×512` icon, `1024×500` feature graphic, four `1080×1920` phone screenshots, and two `1920×1200` 7-inch & 10-inch tablet screenshots per locale).
+  - Store tags: `Food & drink`, `Recipe` (Category: `Food & Drink`).
+  - Protections (`Protected with Play`): Play App Signing + Automatic protection (`Installer checks`) + always-on Play Store protections; Pre-launch reports enabled automatically on uploads.
   - Internal testing opt-in link: `https://play.google.com/apps/internaltest/4701698028145812094` (testers: `jermowery@gmail.com`, `jeremy@mowery.dev`).
-  - Production `1.0.0` (`177` countries/regions + rest of world) submitted for Google Play review (`Managed publishing` off — goes live automatically upon approval).
+  - Release `1.0.0` (`10000`) went live on Production (`Available on Google Play`, 178 countries/regions); `1.0.1` (`10001`) fixes a launch crash (declaring `ManageDataLauncherActivity` and `NotificationPermissionRequestActivity` + `isFinishing` guard in `OfflineFirstTwaLauncherActivity.kt`) and ships the full-bleed adaptive icon (`ic_launcher_background.xml`, enlarged safe-zone `ic_launcher_foreground.xml`, `evenOdd` `ic_launcher_monochrome.xml`, regenerated legacy mipmaps, and Play Store `icon.png`). Both regressions are guarded in `RouteScopeTest.kt` and `android/scripts/check-aab-compliance.py`.
+- **Web ↔ Android App Linkage & PWA Features:**
+  - Localized Web App Manifests live at `/manifest.webmanifest`, `/de/manifest.webmanifest`, and `/pt-br/manifest.webmanifest` (sharing `"id": "/?source=pwa"` and `"scope": "/"`).
+  - Each manifest sets `"prefer_related_applications": true` and lists both Google Play (`dev.mowery.recipes`) and `webapp` in `related_applications`; `static/.well-known/assetlinks.json` includes `delegate_permission/common.query_webapk` for all three manifests alongside `delegate_permission/common.handle_all_urls`.
+  - Enabled Richer Install UI (`narrow` + `wide` localized WebP screenshots and shortcut icons), Web Share Target (`GET` to `/?source=share` / `/de/?source=share` / `/pt-br/?source=share` with offline catalog fallback in `sw.ts`), dynamic light/dark `<meta name="theme-color">` (`#faf7f2` / `#161412`), Kitchen Timer app badging & haptics, and a footer Google Play link hidden automatically in standalone/TWA or when `navigator.getInstalledRelatedApps()` detects an installed copy.
 
 ---
 

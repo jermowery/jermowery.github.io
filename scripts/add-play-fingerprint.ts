@@ -5,8 +5,9 @@ interface AssetLinksEntry {
   relation: string[];
   target: {
     namespace: string;
-    package_name: string;
-    sha256_cert_fingerprints: string[];
+    package_name?: string;
+    sha256_cert_fingerprints?: string[];
+    site?: string;
   };
 }
 
@@ -34,7 +35,10 @@ export function addPlayFingerprint(projectRoot: string, rawFingerprint: string):
   const assetLinksPath = join(projectRoot, "static", ".well-known", "assetlinks.json");
   const entries = JSON.parse(readFileSync(assetLinksPath, "utf8")) as AssetLinksEntry[];
 
-  let target = entries.find((entry) => entry.target.package_name === TARGET_PACKAGE);
+  let target = entries.find(
+    (entry) =>
+      entry.target.namespace === "android_app" && entry.target.package_name === TARGET_PACKAGE,
+  );
   if (target === undefined) {
     target = {
       relation: ["delegate_permission/common.handle_all_urls"],
@@ -47,11 +51,12 @@ export function addPlayFingerprint(projectRoot: string, rawFingerprint: string):
     entries.push(target);
   }
 
-  if (target.target.sha256_cert_fingerprints.includes(fingerprint)) {
+  const fingerprints = target.target.sha256_cert_fingerprints ?? [];
+  if (fingerprints.includes(fingerprint)) {
     return false;
   }
 
-  target.target.sha256_cert_fingerprints.push(fingerprint);
+  target.target.sha256_cert_fingerprints = [...fingerprints, fingerprint];
   writeFileSync(assetLinksPath, `${JSON.stringify(entries, null, 2)}\n`, "utf8");
   return true;
 }

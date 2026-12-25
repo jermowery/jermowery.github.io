@@ -112,13 +112,29 @@ export function validateRepositoryContent(
   } else {
     try {
       const parsedLinks = JSON.parse(readFileSync(assetLinksPath, "utf8")) as Array<{
-        readonly target?: { readonly package_name?: string };
+        readonly relation?: readonly string[];
+        readonly target?: {
+          readonly namespace?: string;
+          readonly package_name?: string;
+          readonly site?: string;
+        };
       }>;
       const packages = new Set(parsedLinks.map((entry) => entry.target?.package_name ?? ""));
       for (const requiredPkg of ["dev.mowery.cliploop", "dev.mowery.recipes"]) {
         if (!packages.has(requiredPkg)) {
           errors.push(`static/.well-known/assetlinks.json is missing ${requiredPkg}.`);
         }
+      }
+      const hasQueryWebApk = parsedLinks.some(
+        (entry) =>
+          entry.relation?.includes("delegate_permission/common.query_webapk") === true &&
+          entry.target?.namespace === "web" &&
+          entry.target.site === "https://mowery.dev/manifest.webmanifest",
+      );
+      if (!hasQueryWebApk) {
+        errors.push(
+          "static/.well-known/assetlinks.json is missing delegate_permission/common.query_webapk for https://mowery.dev/manifest.webmanifest.",
+        );
       }
     } catch (err: unknown) {
       errors.push(`static/.well-known/assetlinks.json is not valid JSON: ${String(err)}`);

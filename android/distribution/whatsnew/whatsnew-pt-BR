@@ -1,6 +1,4 @@
-Primeira versão no Google Play do Recipes (mowery.dev):
-- Acesso offline completo ao livro de receitas após o primeiro uso
-- Escala de porções (0,5x–3x) e conversão EUA/Métrico e °F/°C
-- Timers de cozinha, lista interativa e modo escuro
-- Receitas em português do Brasil, inglês e alemão
-- Sem anúncios, sem cookies e sem rastreamento
+Correções e melhorias na v1.0.1:
+- Corrigido o travamento ao abrir o aplicativo
+- Novo ícone adaptativo roxo em tela cheia com o livro de receitas maior (incluindo versão monocromática Material You)
+- Suporte a Web Share Target, manifestos localizados e integração aprimorada com o Google Play

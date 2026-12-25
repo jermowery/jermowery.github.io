@@ -45,6 +45,55 @@ describe("migrated recipe catalog & full static build", () => {
     const assetLinksRaw = readFileSync(join(distDir, ".well-known", "assetlinks.json"), "utf8");
     expect(assetLinksRaw).toContain("dev.mowery.cliploop");
     expect(assetLinksRaw).toContain("dev.mowery.recipes");
+    expect(assetLinksRaw).toContain("delegate_permission/common.query_webapk");
+
+    // Verify localized Web App Manifests, Play Store linkage, Richer Install UI screenshots, & Share Target
+    for (const locManifest of [
+      { rel: "manifest.webmanifest", htmlRel: "index.html", startUrl: "/?source=pwa" },
+      { rel: "de/manifest.webmanifest", htmlRel: "de/index.html", startUrl: "/de/?source=pwa" },
+      {
+        rel: "pt-br/manifest.webmanifest",
+        htmlRel: "pt-br/index.html",
+        startUrl: "/pt-br/?source=pwa",
+      },
+    ]) {
+      const mPath = join(distDir, locManifest.rel);
+      expect(existsSync(mPath)).toBe(true);
+      const manifest = JSON.parse(readFileSync(mPath, "utf8")) as {
+        id: string;
+        start_url: string;
+        theme_color: string;
+        prefer_related_applications: boolean;
+        related_applications: Array<{ platform: string; id?: string; url?: string }>;
+        share_target: { method: string; params: { text?: string } };
+        screenshots: Array<{ src: string; form_factor: string }>;
+        shortcuts: Array<{ name: string; icons?: unknown[] }>;
+      };
+      expect(manifest.id).toBe("/?source=pwa");
+      expect(manifest.start_url).toBe(locManifest.startUrl);
+      expect(manifest.theme_color).toBe("#faf7f2");
+      expect(manifest.prefer_related_applications).toBe(true);
+      expect(
+        manifest.related_applications.some(
+          (a) => a.platform === "play" && a.id === "dev.mowery.recipes",
+        ),
+      ).toBe(true);
+      expect(manifest.related_applications.some((a) => a.platform === "webapp")).toBe(true);
+      expect(manifest.share_target.method).toBe("GET");
+      expect(manifest.share_target.params.text).toBe("text");
+      expect(manifest.screenshots.length).toBe(4);
+      expect(manifest.screenshots.some((s) => s.form_factor === "narrow")).toBe(true);
+      expect(manifest.screenshots.some((s) => s.form_factor === "wide")).toBe(true);
+      for (const shot of manifest.screenshots) {
+        expect(existsSync(join(distDir, shot.src.replace(/^\/+/, "")))).toBe(true);
+      }
+      for (const shortcut of manifest.shortcuts) {
+        expect(shortcut.icons?.length).toBeGreaterThan(0);
+      }
+
+      const locHtml = readFileSync(join(distDir, locManifest.htmlRel), "utf8");
+      expect(locHtml).toContain(`rel="manifest" href="/${locManifest.rel}"`);
+    }
 
     // Verify zero-tracking localized privacy pages exist & contain no Google Analytics
     for (const privRel of [

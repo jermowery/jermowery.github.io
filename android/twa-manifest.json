@@ -4,7 +4,7 @@
   "name": "Recipes",
   "launcherName": "Recipes",
   "display": "standalone",
-  "themeColor": "#5E2CA5",
+  "themeColor": "#FAF7F2",
   "themeColorDark": "#141210",
   "navigationColor": "#FAF7F2",
   "navigationColorDark": "#141210",
@@ -20,8 +20,8 @@
     "path": "~/.android/keyrings/mowery-recipes-upload.jks",
     "alias": "recipes"
   },
-  "appVersionName": "1.0.0",
-  "appVersionCode": 10000,
+  "appVersionName": "1.0.1",
+  "appVersionCode": 10001,
   "shortcuts": [
     {
       "name": "All Recipes",
@@ -70,5 +70,5 @@
   "protocolHandlers": [],
   "fileHandlers": [],
   "launchHandlerClientMode": "navigate-existing",
-  "appVersion": "1.0.0"
+  "appVersion": "1.0.1"
 }

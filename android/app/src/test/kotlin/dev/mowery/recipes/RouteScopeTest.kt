@@ -28,4 +28,20 @@ class RouteScopeTest {
                 .toList()
         assertTrue(permMatches == listOf("android.permission.ACCESS_NETWORK_STATE"))
     }
+
+    @Test
+    fun manifestDeclaresManageDataLauncherActivityAndAdaptiveIcon() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue(
+            manifest.contains("com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"),
+        )
+        assertTrue(
+            manifest.contains("android.support.customtabs.action.ACTION_MANAGE_TRUSTED_WEB_ACTIVITY_DATA"),
+        )
+
+        val adaptiveIcon = File("src/main/res/mipmap-anydpi/ic_launcher.xml").readText()
+        assertTrue(adaptiveIcon.contains("@drawable/ic_launcher_background"))
+        assertTrue(adaptiveIcon.contains("@drawable/ic_launcher_foreground"))
+        assertTrue(adaptiveIcon.contains("@drawable/ic_launcher_monochrome"))
+    }
 }
