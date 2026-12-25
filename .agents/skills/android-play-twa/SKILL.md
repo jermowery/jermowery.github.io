@@ -15,7 +15,7 @@ description: >-
 - **JDK 21** (Temurin): `~/.local/jdks/temurin-21`
 - **Android SDK (API 36)**: `~/Android/Sdk` (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 29`)
 - **Upload keystore & credentials** (local only, never committed): `~/.android/keyrings/mowery-recipes-upload.jks` and `~/.android/keyrings/mowery-recipes-upload.env` (`chmod 600`)
-- **Archived bundles**: `~/.android/keyrings/mowery-recipes-1.0.0.aab`, `~/.android/keyrings/mowery-recipes-1.0.1.aab`
+- **Archived bundles**: `~/.android/keyrings/mowery-recipes-1.0.0.aab`, `~/.android/keyrings/mowery-recipes-1.0.1.aab`, `~/.android/keyrings/mowery-recipes-1.0.2.aab`
 - **Shell exports**:
 
 ```bash

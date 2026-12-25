@@ -1,4 +1,3 @@
-Fehlerbehebungen und Verbesserungen in v1.0.1:
-- Absturz beim App-Start behoben (fehlender Eintrag der TWA-Einstellungsaktivität)
-- Neues, vollflächiges adaptives App-Symbol in Lila mit größerem Kochbuch-Emblem (inkl. Material-You-Monochrom-Icon)
-- Web Share Target, lokalisierte Manifeste und verbesserte Play-Store-Integration
+Verbesserungen in v1.0.2:
+- Nicht benötigte Android-Netzwerkstatus-Berechtigung und ungenutzte TWA-Komponenten entfernt (keine Android-Berechtigungen erforderlich)
+- Einheitliches Kochbuch-App-Symbol für PWA und Android sowie aktualisierte Screenshots

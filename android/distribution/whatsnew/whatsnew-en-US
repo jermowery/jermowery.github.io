@@ -1,4 +1,3 @@
-Fixes and improvements in v1.0.1:
-- Fixed a crash on launch caused by a missing TWA site-settings activity declaration
-- Redesigned the app icon with a full-bleed purple adaptive icon and larger cookbook mark (including Material You monochrome)
-- Added Web Share Target, localized manifests, and tighter Play Store app integration
+Improvements in v1.0.2:
+- Removed the unused network-state Android permission and unused TWA background components (zero Android permissions requested)
+- Unified PWA and Android open-book iconography and refreshed localized screenshots

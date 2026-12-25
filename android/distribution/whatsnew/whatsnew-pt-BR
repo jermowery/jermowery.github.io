@@ -1,4 +1,3 @@
-Correções e melhorias na v1.0.1:
-- Corrigido o travamento ao abrir o aplicativo
-- Novo ícone adaptativo roxo em tela cheia com o livro de receitas maior (incluindo versão monocromática Material You)
-- Suporte a Web Share Target, manifestos localizados e integração aprimorada com o Google Play
+Melhorias na v1.0.2:
+- Removida a permissão desnecessária de estado da rede no Android e componentes TWA não utilizados (nenhuma permissão solicitada)
+- Ícone do livro de receitas unificado entre PWA e Android e capturas de tela atualizadas
