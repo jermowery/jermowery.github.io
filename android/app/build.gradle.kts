@@ -35,8 +35,8 @@ android {
         applicationId = "dev.mowery.recipes"
         minSdk = 29
         targetSdk = 36
-        versionCode = providers.gradleProperty("versionCode").map(String::toInt).orElse(10002).get()
-        versionName = providers.gradleProperty("versionName").orElse("1.0.2").get()
+        versionCode = providers.gradleProperty("versionCode").map(String::toInt).orElse(10003).get()
+        versionName = providers.gradleProperty("versionName").orElse("1.0.3").get()
         resValue("string", "provider_authority", "${applicationId}.fileprovider")
     }
 

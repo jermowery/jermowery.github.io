@@ -20,8 +20,8 @@
     "path": "~/.android/keyrings/mowery-recipes-upload.jks",
     "alias": "recipes"
   },
-  "appVersionName": "1.0.2",
-  "appVersionCode": 10002,
+  "appVersionName": "1.0.3",
+  "appVersionCode": 10003,
   "shortcuts": [
     {
       "name": "All Recipes",
@@ -79,5 +79,5 @@
     }
   },
   "launchHandlerClientMode": "navigate-existing",
-  "appVersion": "1.0.2"
+  "appVersion": "1.0.3"
 }

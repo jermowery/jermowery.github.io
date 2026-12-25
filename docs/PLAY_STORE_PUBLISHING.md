@@ -13,7 +13,7 @@ Recipe updates and web deployments go live **instantly** without uploading a new
   - Upload keystore: `~/.android/keyrings/mowery-recipes-upload.jks` (alias `recipes`, passwords in `~/.android/keyrings/mowery-recipes-upload.env`, `chmod 600` — **back up both files offline**).
   - Upload key SHA-256: `B7:23:FE:9C:FB:64:FD:1D:7A:36:C1:19:6B:51:33:64:B7:95:F4:02:F7:26:D2:E5:F3:54:FD:07:25:B9:4E:2A`
   - Play App Signing SHA-256: `96:3D:8C:B3:77:A3:95:E0:1D:F2:E4:24:2E:14:99:0E:93:28:3C:D8:00:07:BC:0A:42:EE:05:4E:35:96:F5:6A`
-  - Archived signed bundles: `~/.android/keyrings/mowery-recipes-1.0.0.aab` (343 KB), `~/.android/keyrings/mowery-recipes-1.0.1.aab` (350 KB), and `~/.android/keyrings/mowery-recipes-1.0.2.aab`.
+  - Archived signed bundles: `~/.android/keyrings/mowery-recipes-1.0.0.aab` (343 KB), `~/.android/keyrings/mowery-recipes-1.0.1.aab` (350 KB), `~/.android/keyrings/mowery-recipes-1.0.2.aab`, and `~/.android/keyrings/mowery-recipes-1.0.3.aab`.
 - **GitHub Actions secrets** on `jermowery/jermowery.github.io`:
   - `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON` (`cliploop-play-publisher@android-video-to-gif.iam.gserviceaccount.com`, granted app permissions on `dev.mowery.recipes`).
 - **Digital Asset Links & deep links:**
@@ -30,7 +30,7 @@ Recipe updates and web deployments go live **instantly** without uploading a new
   - Release `1.0.0` (`10000`) is live on Production (`Available on Google Play`, 178 countries/regions).
   - Release `1.0.1` (`10001`) fixed the launch crash (`ManageDataLauncherActivity`) and shipped the full-bleed purple open-book adaptive icon (`ic_launcher_background.xml`, enlarged safe-zone `ic_launcher_foreground.xml`, `evenOdd` `ic_launcher_monochrome.xml`, regenerated legacy mipmaps, and Play Store `icon.png`).
   - Release `1.0.2` (`10002`) removes all Android `<uses-permission>` entries and switches to upstream `com.google.androidbrowserhelper.trusted.LauncherActivity` directly (dropping `ACCESS_NETWORK_STATE`, `OfflineFirstTwaLauncherActivity.kt`, `NotificationPermissionRequestActivity`, `DelegationService`, and `WebViewFallbackActivity`). Both invariants are guarded by `RouteScopeTest.kt` and `android/scripts/check-aab-compliance.py`.
-  - Current `main` manifest adds upstream `androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR{,_DARK}` keys, `LAUNCH_HANDLER_CLIENT_MODE=navigate-existing`, `ACTION_SEND` (`text/plain`) Share Target via `@string/share_target`, and `ShortcutTrampolineActivity` shortcuts (not yet tagged as `v1.0.3`).
+  - Release `1.0.3` (`10003`) fixes dark-mode navigation bar divider styling (`androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR{,_DARK}`), adds `LAUNCH_HANDLER_CLIENT_MODE=navigate-existing`, switches app shortcuts to `ShortcutTrampolineActivity`, adds `ACTION_SEND` (`text/plain`) Share Target support via `@string/share_target`, and polishes bare-root App Links.
 - **Web ↔ Android linkage & PWA features:**
   - Localized Web App Manifests live at `/manifest.webmanifest`, `/de/manifest.webmanifest`, and `/pt-br/manifest.webmanifest` (all sharing `"id": "/?source=pwa"` and `"scope": "/"`).
   - PWA favicons (`/favicon.svg`, `/favicon.ico`, `/apple-touch-icon.png`) and manifest icons (`/icon_{192,512}.png`, `/maskable_icon_{192,512}.png`) are generated from the same royal-plum open-book artwork as the Android listing via `bun run play:icons` / `bun run play:assets`.
@@ -47,8 +47,8 @@ Recipe and site updates deploy directly to Android users without a new Play Stor
 Tag a release to trigger `.github/workflows/release-android.yml`:
 
 ```bash
-git tag v1.0.3
-git push origin v1.0.3
+git tag v1.0.4
+git push origin v1.0.4
 ```
 
 You can also run `.github/workflows/release-android.yml` manually via `workflow_dispatch` and choose the target `version`, `track` (`internal`, `alpha`, `beta`, or `production`), and `status` (`completed` or `draft`).
@@ -90,5 +90,5 @@ Google Play requires creating the app shell and uploading the first `.aab` manua
      ```bash
      gh secret set PLAY_SERVICE_ACCOUNT_JSON -R jermowery/jermowery.github.io < play-service-account.json
      ```
-   - After that, pushing a tag (`git tag v1.0.3 && git push origin v1.0.3`) runs `.github/workflows/release-android.yml` to build, verify, release on GitHub, upload `.aab`, and sync Play listings for `en-US`, `de-DE`, and `pt-BR`.
+   - After that, pushing a tag (`git tag v1.0.4 && git push origin v1.0.4`) runs `.github/workflows/release-android.yml` to build, verify, release on GitHub, upload `.aab`, and sync Play listings for `en-US`, `de-DE`, and `pt-BR`.
    - Note: `dev.mowery.recipes` keeps its own App Links path rules so `https://mowery.dev/cliploop/app` stays owned by `dev.mowery.cliploop`.

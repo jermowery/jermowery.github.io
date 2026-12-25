@@ -1,3 +1,4 @@
-Improvements in v1.0.2:
-- Removed the unused network-state Android permission and unused TWA background components (zero Android permissions requested)
-- Unified PWA and Android open-book iconography and refreshed localized screenshots
+Improvements in v1.0.3:
+- Fixed dark-mode navigation bar divider styling
+- Updated app shortcuts to keep your open recipe instead of resetting the app
+- Added Android Share Target support (share recipe links/text to Recipes) and bare-root App Links polish

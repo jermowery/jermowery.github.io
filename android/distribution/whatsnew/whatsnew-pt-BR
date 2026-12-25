@@ -1,3 +1,4 @@
-Melhorias na v1.0.2:
-- Removida a permissão desnecessária de estado da rede no Android e componentes TWA não utilizados (nenhuma permissão solicitada)
-- Ícone do livro de receitas unificado entre PWA e Android e capturas de tela atualizadas
+Melhorias na v1.0.3:
+- Corrigida a cor do divisor da barra de navegação no modo escuro
+- Atalhos do app agora preservam a receita aberta em vez de reiniciar o app
+- Adicionado suporte ao destino de compartilhamento no Android e melhorias nos App Links da página inicial

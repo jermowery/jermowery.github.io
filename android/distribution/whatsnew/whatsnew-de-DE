@@ -1,3 +1,4 @@
-Verbesserungen in v1.0.2:
-- Nicht benötigte Android-Netzwerkstatus-Berechtigung und ungenutzte TWA-Komponenten entfernt (keine Android-Berechtigungen erforderlich)
-- Einheitliches Kochbuch-App-Symbol für PWA und Android sowie aktualisierte Screenshots
+Verbesserungen in v1.0.3:
+- Trennlinie der Navigationsleiste im dunklen Design korrigiert
+- App-Verknüpfungen behalten jetzt dein geöffnetes Rezept bei, statt die App neu zu laden
+- Unterstützung für das Teilen-Ziel auf Android sowie verbesserte App-Links für die Startseite
