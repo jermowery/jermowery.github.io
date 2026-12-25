@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_purple">#5E2CA5</color>
     <color name="splash_background">#FAF7F2</color>
     <color name="status_bar_light">#FAF7F2</color>
     <color name="status_bar_dark">#141210</color>
@@ -8,6 +7,4 @@
     <color name="nav_bar_dark">#141210</color>
     <color name="nav_divider_light">#E6DFD3</color>
     <color name="nav_divider_dark">#2B2623</color>
-    <color name="offline_text_primary">#1F1B18</color>
-    <color name="offline_text_secondary">#574E47</color>
 </resources>

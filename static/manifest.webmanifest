@@ -7,6 +7,12 @@
   "description": "Family and friends recipe collection with offline support, scaling, kitchen timers, and unit conversions",
   "icons": [
     {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    },
+    {
       "src": "/icon_192.png",
       "type": "image/png",
       "sizes": "192x192",

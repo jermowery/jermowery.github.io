@@ -63,6 +63,7 @@ describe("migrated recipe catalog & full static build", () => {
         id: string;
         start_url: string;
         theme_color: string;
+        icons: Array<{ src: string; type: string; sizes: string; purpose: string }>;
         prefer_related_applications: boolean;
         related_applications: Array<{ platform: string; id?: string; url?: string }>;
         share_target: { method: string; params: { text?: string } };
@@ -72,6 +73,15 @@ describe("migrated recipe catalog & full static build", () => {
       expect(manifest.id).toBe("/?source=pwa");
       expect(manifest.start_url).toBe(locManifest.startUrl);
       expect(manifest.theme_color).toBe("#faf7f2");
+      for (const expectedIcon of [
+        "/favicon.svg",
+        "/icon_192.png",
+        "/icon_512.png",
+        "/maskable_icon_192.png",
+        "/maskable_icon_512.png",
+      ]) {
+        expect(manifest.icons.some((icon) => icon.src === expectedIcon)).toBe(true);
+      }
       expect(manifest.prefer_related_applications).toBe(true);
       expect(
         manifest.related_applications.some(
@@ -139,13 +149,30 @@ describe("migrated recipe catalog & full static build", () => {
     expect(existsSync(cardPngPath)).toBe(true);
     expect(Bun.file(cardPngPath).size).toBeLessThan(160_000);
 
-    // Verify PWA files, 404 page, 600w thumbnails, hashed assets, JSON-LD totalTime, & per-locale offline bundles
+    // Verify PWA files, unified book icons, 404 page, 600w thumbnails, hashed assets, JSON-LD totalTime, & per-locale offline bundles
     expect(existsSync(join(distDir, "sw.js"))).toBe(true);
     expect(existsSync(join(distDir, "offline-shell.html"))).toBe(true);
     expect(existsSync(join(distDir, "404.html"))).toBe(true);
-    expect(Bun.file(join(distDir, "icon_512.png")).size).toBeLessThan(100_000);
+    expect(existsSync(join(distDir, "favicon.svg"))).toBe(true);
+    const faviconIcoPath = join(distDir, "favicon.ico");
+    expect(existsSync(faviconIcoPath)).toBe(true);
+    const icoHeader = new Uint8Array(readFileSync(faviconIcoPath)).slice(0, 4);
+    expect([...icoHeader]).toEqual([0x00, 0x00, 0x01, 0x00]);
+    for (const pngName of [
+      "apple-touch-icon.png",
+      "icon_192.png",
+      "icon_512.png",
+      "maskable_icon_192.png",
+      "maskable_icon_512.png",
+    ]) {
+      const pngPath = join(distDir, pngName);
+      expect(existsSync(pngPath)).toBe(true);
+      expect(Bun.file(pngPath).size).toBeLessThan(40_000);
+    }
 
     const homeHtml = readFileSync(join(distDir, "index.html"), "utf8");
+    expect(homeHtml).toContain('href="/favicon.svg"');
+    expect(homeHtml).toContain('href="/apple-touch-icon.png"');
     expect(homeHtml).not.toContain("googletagmanager.com");
     expect(homeHtml).toMatch(/href="\/css\/style\.[a-f0-9]{10}\.css"/);
     expect(homeHtml).toMatch(/src="\/js\/app\.[a-f0-9]{10}\.js"/);

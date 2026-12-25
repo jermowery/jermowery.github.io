@@ -16,11 +16,11 @@ DEFAULT_AAB_PATH = str(ANDROID_ROOT / "app/build/outputs/bundle/release/app-rele
 DEFAULT_MANIFEST_PATH = str(
     ANDROID_ROOT / "app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml"
 )
-ALLOWED_PERMISSIONS = {
-    "android.permission.ACCESS_NETWORK_STATE",
-}
+ALLOWED_PERMISSIONS: set[str] = set()
 FORBIDDEN_SUBSTRINGS = (
     "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.POST_NOTIFICATIONS",
     "READ_MEDIA_",
     "WRITE_EXTERNAL_STORAGE",
     "READ_EXTERNAL_STORAGE",
@@ -97,9 +97,31 @@ def check_manifest(manifest_path: str) -> list[str]:
         el.attrib.get(f"{ns}name", "")
         for el in (app.findall("activity") if app is not None else [])
     }
+    services = {
+        el.attrib.get(f"{ns}name", "")
+        for el in (app.findall("service") if app is not None else [])
+    }
+    if "com.google.androidbrowserhelper.trusted.LauncherActivity" not in activities:
+        print(
+            "Merged manifest is missing com.google.androidbrowserhelper.trusted.LauncherActivity",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     if "com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" not in activities:
         print(
             "Merged manifest is missing ManageDataLauncherActivity (required by LauncherActivity.launchTwa)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if "com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" in activities:
+        print(
+            "Merged manifest must not declare unused NotificationPermissionRequestActivity",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if "com.google.androidbrowserhelper.trusted.DelegationService" in services:
+        print(
+            "Merged manifest must not declare unused DelegationService",
             file=sys.stderr,
         )
         sys.exit(1)

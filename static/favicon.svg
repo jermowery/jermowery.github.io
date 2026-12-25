@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs><clipPath id="pwa-badge"><rect x="0" y="0" width="108" height="108" rx="22" ry="22" /></clipPath></defs>
+  <g clip-path="url(#pwa-badge)">
+    
+  <path fill="#4A1D8E" d="M0,0h108v108h-108z"/>
+  <path fill="#5E2CA5" d="M0,0L108,0L108,58C78,43 36,69 0,53Z"/>
+
+    <g transform="translate(54,54) scale(1.18) translate(-54,-53)">
+  <path fill="#FAF7F2" d="M23,34C23,30.1 26.1,27 30,27L47,27C50.9,27 54,30.1 54,34L54,79C51.4,76.5 47.9,75 44.2,75L27,75C24.8,75 23,73.2 23,71Z"/>
+  <path fill="#EDE5FA" d="M85,34C85,30.1 81.9,27 78,27L61,27C57.1,27 54,30.1 54,34L54,79C56.6,76.5 60.1,75 63.8,75L81,75C83.2,75 85,73.2 85,71Z"/>
+  <path fill="none" stroke="#5E2CA5" stroke-width="3.2" stroke-linecap="round" d="M30,41L46,41M30,50L46,50M30,59L42,59M62,41L78,41M62,50L78,50M62,59L73,59"/>
+  <path fill="#F59E0B" d="M68,27L77,27L77,48L72.5,43.8L68,48Z"/>
+</g>
+  </g>
+</svg>

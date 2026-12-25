@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Recipes</string>
-    <string name="offline_first_title">Você está offline</string>
-    <string name="offline_first_message">Conecte-se à internet uma vez para salvar o livro de receitas para uso offline.</string>
-    <string name="offline_first_retry">Tentar novamente</string>
     <string name="shortcut_all_short">Todas</string>
     <string name="shortcut_all_long">Todas as receitas</string>
     <string name="shortcut_de_short">Deutsch</string>

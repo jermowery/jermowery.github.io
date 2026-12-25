@@ -271,8 +271,9 @@ export function renderPageShell(opts: PageShellOptions): string {
   <meta name="twitter:image" content="${escapeHtml(ogImageUrl)}" />
   ${articleMeta}
 
-  <link rel="icon" href="/favicon.ico" sizes="any" />
-  <link rel="apple-touch-icon" href="/icon_192.png" />
+  <link rel="icon" href="/favicon.ico" sizes="32x32" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="${escapeHtml(manifestUrl(opts.locale))}" />
   <link rel="stylesheet" href="${escapeHtml(cssPath)}" />
   <link rel="modulepreload" href="${escapeHtml(jsPath)}" />
@@ -916,6 +917,12 @@ export function renderWebManifest(locale: Locale): string {
     description: strings.manifestDescription,
     icons: [
       {
+        src: "/favicon.svg",
+        type: "image/svg+xml",
+        sizes: "any",
+        purpose: "any",
+      },
+      {
         src: "/icon_192.png",
         type: "image/png",
         sizes: "192x192",
@@ -1012,5 +1019,8 @@ export function renderWebManifest(locale: Locale): string {
     })),
   };
 
-  return `${JSON.stringify(manifest, null, 2)}\n`;
+  return `${JSON.stringify(manifest, null, 2).replace(
+    /\[\n\s+("[^"]+",)\n\s+("[^"]+")\n\s+\]/g,
+    "[$1 $2]",
+  )}\n`;
 }

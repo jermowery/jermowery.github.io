@@ -16,6 +16,7 @@ Every build into `dist/` must contain:
 - `dist/robots.txt` (`User-agent: *` + `Allow: /` + `Sitemap: https://mowery.dev/sitemap.xml`)
 - `dist/sitemap.xml` and `dist/feed.xml`
 - Localized manifests: `dist/manifest.webmanifest`, `dist/de/manifest.webmanifest`, and `dist/pt-br/manifest.webmanifest` (emitted by `renderWebManifest(locale)` in `src/build/templates.ts`, sharing `"id": "/?source=pwa"` and `"scope": "/"`):
+  - Unified royal-plum open-book favicons and manifest icons generated via `bun run play:icons` / `bun run play:assets`: `/favicon.svg` (`sizes: "any"`, `purpose: "any"`), `/favicon.ico` (`16×16` + `32×32` PNG-ICO), `/apple-touch-icon.png` (opaque `180×180`), `/icon_{192,512}.png` (`purpose: "any"`), and `/maskable_icon_{192,512}.png` (`purpose: "maskable"`, safe-zone scaled).
   - Separate `"purpose": "any"` and `"purpose": "maskable"` icon objects and `"launch_handler"`.
   - `"prefer_related_applications": true` with both Google Play (`dev.mowery.recipes`) and `webapp` entries in `related_applications`.
   - Richer Install UI `screenshots` (`narrow` and `wide` localized WebP images emitted under `dist/pwa/{en,de,pt-br}/`) and shortcut `icons`.
@@ -28,7 +29,7 @@ Every build into `dist/` must contain:
 ## 2. Online-First Service Worker (`src/sw/sw.ts`) & Client Shell
 
 - Stamp `CACHE_NAME = "mowery-recipes-<buildHash>"` via `Bun.build({ define: ... })`, enable **Navigation Preload** (`self.registration.navigationPreload.enable()`), and purge older caches on `activate`.
-- **Pre-cache during `install` vs background warm-up on `activate`**: Keep the blocking `install` list compact (core shell HTML, localized manifests, `/offline-shell.html`, `/404.html`, hashed CSS/JS, and 192px icons), and warm `/recipes-offline.{en,de,pt-br}.json` + `/recipes-offline.json` non-blockingly on `activate`. Never call `cache.addAll()` on 150+ individual recipe HTML pages or glob strings (`/*.webp`).
+- **Pre-cache during `install` vs background warm-up on `activate`**: Keep the blocking `install` list compact (core shell HTML, localized manifests, `/offline-shell.html`, `/404.html`, hashed CSS/JS, `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png`, and 192px icons), and warm `/recipes-offline.{en,de,pt-br}.json` + `/recipes-offline.json` non-blockingly on `activate`. Never call `cache.addAll()` on 150+ individual recipe HTML pages or glob strings (`/*.webp`).
 - **Navigation / HTML fetch strategy**:
   1. Await `event.preloadResponse` when available, otherwise `fetchWithTimeout(request, 2500)`.
   2. Cache and return the network response **only** when `response.ok` (`status === 200`; never cache `404` responses as valid recipes).

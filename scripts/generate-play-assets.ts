@@ -48,6 +48,60 @@ const BG_SVG_PATHS = `
   <path fill="#5E2CA5" d="M0,0L108,0L108,58C78,43 36,69 0,53Z"/>
 `;
 
+function buildRoundedBadgeSvg(size?: number): string {
+  const dims = size !== undefined ? ` width="${size}" height="${size}"` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg"${dims} viewBox="0 0 108 108">
+  <defs><clipPath id="pwa-badge"><rect x="0" y="0" width="108" height="108" rx="22" ry="22" /></clipPath></defs>
+  <g clip-path="url(#pwa-badge)">
+    ${BG_SVG_PATHS}
+    <g transform="translate(54,54) scale(1.18) translate(-54,-53)">${BOOK_SVG_PATHS}</g>
+  </g>
+</svg>
+`;
+}
+
+export function buildMaskableIconPng(size: number): Uint8Array {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 108 108">
+    ${BG_SVG_PATHS}
+    <g transform="translate(54,54) scale(1.04) translate(-54,-53)">${BOOK_SVG_PATHS}</g>
+  </svg>`;
+  return new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng();
+}
+
+function encodePngIco(
+  frames: ReadonlyArray<{ readonly size: number; readonly png: Uint8Array }>,
+): Uint8Array {
+  const headerSize = 6 + 16 * frames.length;
+  const totalBytes = headerSize + frames.reduce((sum, frame) => sum + frame.png.byteLength, 0);
+  const out = new Uint8Array(totalBytes);
+  const view = new DataView(out.buffer);
+  view.setUint16(0, 0, true);
+  view.setUint16(2, 1, true);
+  view.setUint16(4, frames.length, true);
+
+  let dataOffset = headerSize;
+  for (let i = 0; i < frames.length; i += 1) {
+    const frame = frames[i];
+    if (frame === undefined) {
+      continue;
+    }
+    const entryOff = 6 + i * 16;
+    const dimByte = frame.size === 256 ? 0 : frame.size;
+    out[entryOff] = dimByte;
+    out[entryOff + 1] = dimByte;
+    out[entryOff + 2] = 0;
+    out[entryOff + 3] = 0;
+    view.setUint16(entryOff + 4, 1, true);
+    view.setUint16(entryOff + 6, 32, true);
+    view.setUint32(entryOff + 8, frame.png.byteLength, true);
+    view.setUint32(entryOff + 12, dataOffset, true);
+    out.set(frame.png, dataOffset);
+    dataOffset += frame.png.byteLength;
+  }
+
+  return out;
+}
+
 export function buildPlayIconPng(size = 512): Uint8Array {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 108 108">
     ${BG_SVG_PATHS}
@@ -120,6 +174,38 @@ export async function generateAndroidMipmapPngs(projectRoot: string): Promise<vo
     mkdirSync(imagesDir, { recursive: true });
     writeFileSync(join(imagesDir, "icon.png"), playIcon);
   }
+
+  const staticDir = join(projectRoot, "static");
+  mkdirSync(staticDir, { recursive: true });
+  writeFileSync(join(staticDir, "favicon.svg"), buildRoundedBadgeSvg(), "utf8");
+  const ico16 = new Resvg(buildRoundedBadgeSvg(16), {
+    fitTo: { mode: "width", value: 16 },
+  })
+    .render()
+    .asPng();
+  const ico32 = new Resvg(buildRoundedBadgeSvg(32), {
+    fitTo: { mode: "width", value: 32 },
+  })
+    .render()
+    .asPng();
+  writeFileSync(
+    join(staticDir, "favicon.ico"),
+    encodePngIco([
+      { size: 16, png: ico16 },
+      { size: 32, png: ico32 },
+    ]),
+  );
+  writeFileSync(join(staticDir, "apple-touch-icon.png"), buildPlayIconPng(180));
+  writeFileSync(
+    join(staticDir, "icon_192.png"),
+    new Resvg(buildRoundedBadgeSvg(192), { fitTo: { mode: "width", value: 192 } }).render().asPng(),
+  );
+  writeFileSync(
+    join(staticDir, "icon_512.png"),
+    new Resvg(buildRoundedBadgeSvg(512), { fitTo: { mode: "width", value: 512 } }).render().asPng(),
+  );
+  writeFileSync(join(staticDir, "maskable_icon_192.png"), buildMaskableIconPng(192));
+  writeFileSync(join(staticDir, "maskable_icon_512.png"), buildMaskableIconPng(512));
 }
 
 function buildFeatureGraphicHtml(spec: LocaleAssetSpec, baseUrl: string): string {
@@ -340,7 +426,9 @@ if (import.meta.main) {
   const projectRoot = resolve(import.meta.dir, "..");
   if (process.argv.includes("--icons-only")) {
     await generateAndroidMipmapPngs(projectRoot);
-    console.log("Regenerated Android mipmap PNGs and Play Store icons.");
+    console.log(
+      "Regenerated Android mipmap PNGs, Play Store icons, and PWA favicons/manifest icons.",
+    );
   } else {
     await generatePlayAssets(projectRoot);
   }

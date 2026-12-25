@@ -1,4 +1,12 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { loadAllRecipes } from "../src/build/content-loader.ts";
 import { generateSocialPreviewImage } from "../src/build/social-cards.ts";
@@ -117,7 +125,10 @@ function generatePwaInstallScreenshots(projectRoot: string, distDir: string): vo
       const cachedPath = join(cacheLangDir, spec.outFile);
       const distPath = join(targetDir, spec.outFile);
 
-      if (!existsSync(cachedPath) && existsSync(srcPath)) {
+      if (
+        existsSync(srcPath) &&
+        (!existsSync(cachedPath) || statSync(cachedPath).mtimeMs < statSync(srcPath).mtimeMs)
+      ) {
         Bun.spawnSync([
           "ffmpeg",
           "-y",
@@ -330,6 +341,7 @@ export async function buildSite(
   // 6. Write localized /privacy/ pages, localized Web App Manifests, Richer Install UI screenshots,
   //    /offline-shell.html, /404.html, /sitemap.xml, /feed.xml, /robots.txt
   generatePwaInstallScreenshots(projectRoot, distDir);
+  writeFileSync(join(staticRoot, "manifest.webmanifest"), renderWebManifest("en"), "utf8");
   for (const locale of LOCALES) {
     writePageFile(distDir, privacyUrl(locale), renderPrivacyPage({ locale, assets }));
     writePageFile(distDir, manifestUrl(locale), renderWebManifest(locale));
@@ -389,6 +401,8 @@ export async function buildSite(
     "/de/manifest.webmanifest",
     "/pt-br/manifest.webmanifest",
     "/favicon.ico",
+    "/favicon.svg",
+    "/apple-touch-icon.png",
     "/icon_192.png",
     "/maskable_icon_192.png",
   ];

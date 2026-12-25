@@ -4,10 +4,9 @@
 
     <!--
         Recipes (dev.mowery.recipes) is a Trusted Web Activity wrapping https://mowery.dev.
-        ACCESS_NETWORK_STATE is used solely on the very first launch (before the Service Worker
-        has cached the cookbook) to display an offline retry prompt instead of a raw browser error.
+        It requests zero Android permissions; Chrome renders the site and manages network and
+        offline Service Worker caching.
     -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="true"
@@ -31,7 +30,7 @@
             android:value="@string/web_manifest_url" />
 
         <activity
-            android:name=".OfflineFirstTwaLauncherActivity"
+            android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
             android:alwaysRetainTaskState="true"
             android:exported="true"
             android:theme="@style/Theme.Recipes.Launcher">
@@ -120,11 +119,6 @@
             android:exported="false" />
 
         <activity
-            android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity"
-            android:configChanges="orientation|screenSize"
-            android:exported="false" />
-
-        <activity
             android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
             android:enabled="true"
             android:excludeFromRecents="true"
@@ -138,21 +132,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
-            android:exported="false" />
-
-        <service
-            android:name="com.google.androidbrowserhelper.trusted.DelegationService"
-            android:enabled="true"
-            android:exported="true"
-            tools:ignore="ExportedService">
-            <intent-filter>
-                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

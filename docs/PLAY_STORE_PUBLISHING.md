@@ -28,9 +28,11 @@ Recipe updates and web deployments go live **instantly** without uploading a new
   - Protections (`Protected with Play`): Play App Signing, automatic protection (`Installer checks`), and always-on Play Store protections are active. Pre-launch reports run automatically on uploads.
   - Internal testing opt-in: `https://play.google.com/apps/internaltest/4701698028145812094` (testers: `jermowery@gmail.com`, `jeremy@mowery.dev`).
   - Release `1.0.0` (`10000`) is live on Production (`Available on Google Play`, 178 countries/regions).
-  - Release `1.0.1` (`10001`) is active on Internal testing and in review on Production (100%). It fixes a launch crash (declares `ManageDataLauncherActivity` and `NotificationPermissionRequestActivity` in `AndroidManifest.xml` and guards `OfflineFirstTwaLauncherActivity.kt` with `if (isFinishing) return`) and adds the full-bleed adaptive icon (`ic_launcher_background.xml`, enlarged safe-zone `ic_launcher_foreground.xml`, `evenOdd` `ic_launcher_monochrome.xml`, regenerated legacy mipmaps, and Play Store `icon.png`). Both fixes are guarded by `RouteScopeTest.kt` and `android/scripts/check-aab-compliance.py`.
+  - Release `1.0.1` (`10001`) fixed the launch crash (`ManageDataLauncherActivity`) and shipped the full-bleed purple open-book adaptive icon (`ic_launcher_background.xml`, enlarged safe-zone `ic_launcher_foreground.xml`, `evenOdd` `ic_launcher_monochrome.xml`, regenerated legacy mipmaps, and Play Store `icon.png`).
+  - Pending `1.0.2` (`10002`) removes all Android `<uses-permission>` entries and switches to upstream `com.google.androidbrowserhelper.trusted.LauncherActivity` directly (dropping `ACCESS_NETWORK_STATE`, `OfflineFirstTwaLauncherActivity.kt`, `NotificationPermissionRequestActivity`, `DelegationService`, and `WebViewFallbackActivity`). Both invariants are guarded by `RouteScopeTest.kt` and `android/scripts/check-aab-compliance.py`.
 - **Web ↔ Android linkage & PWA features:**
   - Localized Web App Manifests live at `/manifest.webmanifest`, `/de/manifest.webmanifest`, and `/pt-br/manifest.webmanifest` (all sharing `"id": "/?source=pwa"` and `"scope": "/"`).
+  - PWA favicons (`/favicon.svg`, `/favicon.ico`, `/apple-touch-icon.png`) and manifest icons (`/icon_{192,512}.png`, `/maskable_icon_{192,512}.png`) are generated from the same royal-plum open-book artwork as the Android listing via `bun run play:icons` / `bun run play:assets`.
   - Each manifest sets `"prefer_related_applications": true` and lists both Google Play (`dev.mowery.recipes`) and `webapp` in `related_applications`.
   - `static/.well-known/assetlinks.json` includes `delegate_permission/common.query_webapk` for all three manifests alongside `delegate_permission/common.handle_all_urls`.
   - Manifests and client code enable Richer Install UI (`narrow` + `wide` localized WebP screenshots and shortcut icons), Web Share Target (`GET` to `/?source=share`, `/de/?source=share`, or `/pt-br/?source=share` with offline catalog fallback in `src/sw/sw.ts`), dynamic light/dark `<meta name="theme-color">` (`#faf7f2` / `#161412`), Kitchen Timer app badging and haptics, and a footer Play Store link (`#play-store-footer-link`) that hides automatically in standalone/TWA mode or when `navigator.getInstalledRelatedApps()` detects an installed copy.
@@ -79,7 +81,7 @@ Google Play requires creating the app shell and uploading the first `.aab` manua
    - **Ads:** No, my app does not contain ads.
    - **Content Rating (IARC):** Utility / Food & Drink -> All Ages.
    - **Target Audience:** General public (no child-directed appeal).
-   - **Data Safety:** **No data collected, no data shared** (zero analytics, zero cookies, zero accounts, only `ACCESS_NETWORK_STATE` permission).
+   - **Data Safety:** **No data collected, no data shared** (zero analytics, zero cookies, zero accounts, zero Android permissions).
 5. **Upload Store Listing Assets** (or automate with step 6):
    - Copy text and PNGs from `android/fastlane/metadata/android/{en-US,de-DE,pt-BR}/`.
 6. **Optional — Enable Automated Releases via Service Account**:

@@ -35,8 +35,8 @@ android {
         applicationId = "dev.mowery.recipes"
         minSdk = 29
         targetSdk = 36
-        versionCode = providers.gradleProperty("versionCode").map(String::toInt).orElse(10001).get()
-        versionName = providers.gradleProperty("versionName").orElse("1.0.1").get()
+        versionCode = providers.gradleProperty("versionCode").map(String::toInt).orElse(10002).get()
+        versionName = providers.gradleProperty("versionName").orElse("1.0.2").get()
         resValue("string", "provider_authority", "${applicationId}.fileprovider")
     }
 
@@ -87,6 +87,5 @@ android {
 
 dependencies {
     implementation(libs.androidbrowserhelper)
-    implementation(libs.androidx.core.ktx)
     testImplementation(libs.junit)
 }
